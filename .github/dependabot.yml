@@ -25,6 +25,10 @@ updates:
         patterns: ["*"]
   - package-ecosystem: cargo
     directory: /codegen
+    ignore: # progenitor's own versions: they have to match the ones it uses, so they move with it
+      - dependency-name: prettyplease
+      - dependency-name: schemars
+      - dependency-name: syn
     schedule:
       interval: monthly
     cooldown:
