@@ -94,11 +94,7 @@ fn generate(root: &std::path::Path, target: &Target) -> Result<String> {
                 ..Default::default()
             },
             "::jiff::Timestamp",
-            [
-                progenitor::TypeImpl::Display,
-                progenitor::TypeImpl::FromStr,
-            ]
-            .into_iter(),
+            [progenitor::TypeImpl::Display, progenitor::TypeImpl::FromStr].into_iter(),
         );
     if let Some(inner) = target.inner {
         settings
