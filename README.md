@@ -1,21 +1,21 @@
-# locksmith-sdk (Rust)
+# locksmith-sdk
 
 The Rust client for [Locksmith](https://github.com/locksmith-hq/locksmith): the management API (generated from
 `spec/control-plane.json` with [progenitor](https://github.com/oxidecomputer/progenitor)) and the agent client
-(token exchange, grants, relay, AWS credentials, MCP upstreams). Async, on `reqwest` with rustls (no OpenSSL) and
+(token exchange, grants, relay, AWS credentials, KMS, MCP upstreams). Async, on `reqwest` with rustls (no OpenSSL) and
 `tokio`.
 
 Version `0.1.0-beta.1`, Apache-2.0. Not published to crates.io yet.
 
-## Install (from source)
+## Install
 
 ```toml
 [dependencies]
-locksmith-sdk = { git = "https://github.com/locksmith-hq/locksmith-sdks", branch = "main" }
+locksmith-sdk = { git = "https://github.com/locksmith-hq/locksmith-rust" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
-or with a local checkout, `locksmith-sdk = { path = "../locksmith-sdks/rust" }`. Rust 1.88 or newer.
+Rust 1.88 or newer.
 
 ## Management client
 
@@ -54,11 +54,13 @@ yourself.
 ## Agent client
 
 ```rust
+use locksmith_sdk::ExposeSecret;
 use locksmith_sdk::agent::{AgentClient, AwsCredentialsRequest, Credentials, RelayRequest};
 
 async fn demo() -> locksmith_sdk::Result<()> {
-    let agent = AgentClient::builder(Credentials::enrollment_secret(std::env::var("LOCKSMITH_ENROLLMENT_SECRET").unwrap_or_default()))
-        // or Credentials::workload("lsw_ci_deploy", oidc_token) in CI / Kubernetes
+    let agent = AgentClient::builder(Credentials::from_env()?)
+        // or Credentials::enrollment_secret(...), Credentials::workload("lsw_ci_deploy", oidc_token) in CI
+        // and Kubernetes, or Credentials::token(...) for an agent token you already have
         .control_plane_url("https://locksmith.example.com")
         .gateway_url("https://gateway.locksmith.example.com")
         .build()?;
@@ -80,16 +82,33 @@ async fn demo() -> locksmith_sdk::Result<()> {
         .aws_credentials(&AwsCredentialsRequest { role_arn: Some("arn:aws:iam::123456789012:role/deploy".into()), ..Default::default() })
         .await?;
     println!("{}", serde_json::to_string(&aws).unwrap()); // credential_process output
+
+    // A KMS key the agent has a grant on, without ever holding the key. Bytes in, bytes out.
+    let context = Some(b"order=42".as_slice());
+    let sealed = agent.kms().encrypt("kms_orders", "4111...", context).await?;
+    let opened = agent.kms().decrypt("kms_orders", &sealed.ciphertext, context).await?;
+    let _value: &[u8] = opened.plaintext.expose_secret(); // printing `opened` shows [REDACTED]
     Ok(())
 }
 ```
 
-- The token is exchanged on first use and again when it is expired or within 60 seconds of `expires_at`, before
-  the call. Clones of an `AgentClient` share it, and concurrent callers wait for a single exchange.
+- The URLs fall back to `LOCKSMITH_GATEWAY_URL` and `LOCKSMITH_CONTROL_PLANE_URL`; `Credentials::from_env` reads
+  `LOCKSMITH_ENROLLMENT_SECRET`, and `AgentClient::from_env` uses all three.
+- The token is exchanged on first use and again before a call when it has less than 60 seconds left (its life is
+  counted from `expires_in` on the local clock). Clones of an `AgentClient` share it, concurrent callers share one
+  exchange, and dropping one of them does not cancel it for the others. A 401 from the gateway fails that call and
+  drops the token, so the next call exchanges again.
+- `TokenSource::from_fn` works for the OIDC token and the agent token too, when something else keeps them fresh.
 - Relay bodies that are UTF-8 go in `body`, anything else in `body_base64`; the answer comes back as
   `status`, `headers` and decoded `body` bytes.
-- Errors: a gateway refusal is `Error::Gateway` (`status()`, `slug()`, `request_id()`); a control-plane problem
-  is `Error::Problem` (`status()`, `title()`, `detail()`). The SDK never retries.
+- Errors: a gateway refusal is `Error::Gateway` (`status()`, `slug()`, `request_id()` and, for
+  `bad_request`, `reason()`); a control-plane problem
+  is `Error::Problem` (`status()`, `title()`, `detail()`). Neither client retries a
+  call or follows a redirect, and both time out after 30 seconds unless you pass your own `reqwest::ClientBuilder`.
+- `kms()` also has `re_encrypt`, `generate_data_key`, `sign`, `verify`, `generate_mac` and `verify_mac`. A signature
+  or MAC that does not match is `false`, not an error.
+- `mcp_url()` and `execute(request)`, which adds the token and refuses any origin but the gateway's, are there for
+  MCP clients.
 
 ## Secrets
 
@@ -105,7 +124,7 @@ The generated code is committed: `src/management/generated.rs` (the management c
 `src/agent/generated.rs` (the gateway types the agent client uses). After a spec sync:
 
 ```sh
-./regenerate.sh          # rewrite both files from ../spec
+./regenerate.sh          # rewrite both files from spec/
 ./regenerate.sh --check  # fail if they are stale (CI)
 ```
 
@@ -116,13 +135,14 @@ Progenitor reads OpenAPI 3.0, so codegen first down-levels the 3.1 constructs th
   `allOf: [X], nullable: true`; `const` becomes a one-value `enum`;
 - `$ref` siblings, `propertyNames`, `contentEncoding` and `examples` are dropped (3.0 ignores or cannot say them;
   no Rust type changes);
-- `application/problem+json` error bodies are declared as `application/json` with the same `Problem` schema,
-  since progenitor only decodes JSON media types; the few error responses that are not a `Problem` (two OAuth
-  protocol endpoints and a body-less 409 on `run_sync`) are left out and surface as `Error::UnexpectedStatus`;
-- credential fields (every `format: password`, plus agent tokens, OAuth tokens and codes, reset tokens and the AWS
-  secret and session token) become `locksmith_sdk::Sensitive`.
+- every error answer is declared as a JSON `Problem`, the one error type progenitor allows per operation. The SDK
+  turns the few that are not (an OAuth error, an empty body, a proxy's page) into one, so every failed management
+  call is an `Error::Problem` with its status;
+- string fields that carry a credential (`spec/sensitive.json`, and every `format: password`) become
+  `locksmith_sdk::Sensitive`.
 
-It also adds a `Page` impl for every `Paged_*` schema, which `Pager` uses.
+It also adds a `Page` impl for every `Paged_*` schema, which `Pager` uses. `spec/` and `fixtures/` are shared by the
+Locksmith SDKs in every language and synced into this repository.
 
 ## Test
 
@@ -132,7 +152,7 @@ cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
 
-The tests need `python3`: they start `../fixtures/mock_server.py` for every scenario in `../fixtures/scenarios`,
+The tests need `python3`: they start `fixtures/mock_server.py` for every scenario in `fixtures/scenarios`,
 run its flow, and require `GET /__mock/verify` to be `ok`. `canary_never_leaks` feeds the values in
-`../fixtures/canary.json` through every scenario and fails if any shows up in an error, a `Debug` form or a
+`fixtures/canary.json` through every scenario and fails if any shows up in an error, a `Debug` form or a
 `Display` form. Set `PYTHON` to use another interpreter.

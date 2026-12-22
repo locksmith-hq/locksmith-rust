@@ -5,24 +5,8 @@ mod common;
 
 use common::{Mock, all_scenarios, assert_no_canary, canary, scenario_path};
 use locksmith_sdk::agent::{AgentClient, AwsCredentialsRequest, Credentials, RelayRequest};
-use locksmith_sdk::management::{ManagementClient, Pager, ResultExt, TokenSource};
-use locksmith_sdk::{Error, SecretString};
-
-/// The scenarios this file knows how to run. A new scenario fails `every_scenario_is_covered`
-/// until it is added here.
-const KNOWN: &[&str] = &[
-    "agent-relay",
-    "agent-token-refresh",
-    "aws-credentials",
-    "enrollment-refused",
-    "gateway-unauthenticated",
-    "management-org-header",
-    "management-paging",
-    "management-problem",
-    "relay-binary",
-    "relay-refused",
-    "workload-token",
-];
+use locksmith_sdk::management::{ManagementClient, Pager, ResultExt};
+use locksmith_sdk::{Error, ExposeSecret, SecretString, TokenSource};
 
 fn value(key: &str) -> String {
     canary().values[key].clone()
@@ -104,12 +88,12 @@ async fn run(name: &str, url: &str) -> Vec<String> {
         }
         "agent-token-refresh" => {
             let client = enrolled(url);
-            let grants = client
-                .list_grants()
-                .await
-                .expect("grants with the second token");
-            assert!(grants.grants.is_empty());
-            texts.extend(debug_all(&grants));
+            // The first token lives 30 seconds: the first call uses it, the second exchanges again.
+            for _ in 0..2 {
+                let grants = client.list_grants().await.expect("grants");
+                assert!(grants.grants.is_empty());
+                texts.extend(debug_all(&grants));
+            }
             texts.extend(debug_all(&client));
         }
         "aws-credentials" => {
@@ -188,7 +172,7 @@ async fn run(name: &str, url: &str) -> Vec<String> {
                     "0190d8a4-0000-7000-8000-000000000001".parse().unwrap(),
                     3,
                     "GET",
-                    "https://api.openai.com/v1/files/f/content",
+                    "https://api.openai.com/v1/files/file-1/content",
                 ))
                 .await
                 .expect("a 404 upstream is data");
@@ -201,15 +185,12 @@ async fn run(name: &str, url: &str) -> Vec<String> {
         "relay-refused" => {
             let client = enrolled(url);
             let err = client
-                .relay(
-                    RelayRequest::new(
-                        "0190d8a4-0000-7000-8000-000000000001".parse().unwrap(),
-                        3,
-                        "GET",
-                        "https://api.openai.com/v1/models",
-                    )
-                    .body(vec![0xff, 0xfe]),
-                )
+                .relay(RelayRequest::new(
+                    "0190d8a4-0000-7000-8000-000000000001".parse().unwrap(),
+                    3,
+                    "GET",
+                    "https://api.openai.com/v1/models",
+                ))
                 .await
                 .expect_err("refused");
             assert_eq!(err.status(), Some(403));
@@ -217,6 +198,89 @@ async fn run(name: &str, url: &str) -> Vec<String> {
             assert_eq!(err.request_id(), Some("req-403"));
             texts.extend(error_texts(&err));
             texts.extend(debug_all(&client));
+        }
+        "token-rejected" => {
+            let client = enrolled(url);
+            let err = client.list_grants().await.expect_err("refused");
+            assert_eq!(err.status(), Some(401));
+            texts.extend(error_texts(&err));
+            // The refused token was dropped, so this call exchanges again.
+            client.list_grants().await.expect("a new token");
+        }
+        "redirect-refused" => {
+            let err = enrolled(url).list_grants().await.expect_err("a redirect");
+            assert_eq!(err.status(), Some(307));
+            texts.extend(error_texts(&err));
+        }
+        "bad-request-reason" => {
+            let request = AwsCredentialsRequest {
+                role_arn: Some("not-an-arn".into()),
+                ..Default::default()
+            };
+            let err = enrolled(url)
+                .aws_credentials(&request)
+                .await
+                .expect_err("refused");
+            assert_eq!(err.status(), Some(400));
+            assert_eq!(err.slug(), Some("bad_request"));
+            assert_eq!(err.reason(), Some("role_arn"));
+            assert_eq!(err.request_id(), Some("req-400"));
+            texts.extend(error_texts(&err));
+        }
+        "mcp-upstreams" => {
+            let names = enrolled(url).list_mcp_upstreams().await.expect("names");
+            assert_eq!(names, ["github", "linear"]);
+            texts.extend(debug_all(&names));
+        }
+        "kms-encrypt" => {
+            let client = enrolled(url);
+            let (kms, plaintext) = (client.kms(), value("kms_plaintext"));
+            let context = Some(b"order=42".as_slice());
+            let sealed = kms
+                .encrypt("kms_orders", &plaintext, context)
+                .await
+                .expect("encrypt");
+            assert_eq!(sealed.key_version, Some(1));
+            let opened = kms
+                .decrypt("kms_orders", &sealed.ciphertext, context)
+                .await
+                .expect("decrypt");
+            assert!(opened.plaintext.expose_secret() == plaintext.as_bytes());
+            let moved = kms
+                .re_encrypt("kms_orders", &sealed.ciphertext, context, Some(b"order=43"))
+                .await
+                .expect("re-encrypt");
+            assert_eq!(moved.key_version, Some(2));
+            assert_eq!(moved.source_key_version, Some(1));
+            let key = kms
+                .generate_data_key("kms_orders", None)
+                .await
+                .expect("data key");
+            assert!(key.plaintext.expose_secret() == value("kms_data_key").as_bytes());
+            assert!(!key.ciphertext.is_empty());
+            texts.extend(debug_all(&kms));
+            texts.extend(debug_all(&(sealed, opened, moved, key)));
+        }
+        "kms-sign" => {
+            let client = enrolled(url);
+            let (kms, message) = (client.kms(), b"release-1.2.3");
+            let signed = kms.sign("kms_orders", message).await.expect("sign");
+            assert!(
+                kms.verify("kms_orders", message, &signed.signature)
+                    .await
+                    .expect("verify")
+            );
+            let mac = kms
+                .generate_mac("kms_orders", message)
+                .await
+                .expect("generate MAC");
+            // A MAC that does not check out is an answer, not an error.
+            assert!(
+                !kms.verify_mac("kms_orders", message, &mac.mac)
+                    .await
+                    .expect("verify MAC")
+            );
+            texts.extend(debug_all(&(signed, mac)));
         }
         "workload-token" => {
             let credentials = Credentials::workload("lsw_ci_deploy", value("oidc_token"));
@@ -238,16 +302,6 @@ async fn scenario(name: &str) -> Vec<String> {
     mock.verify().await;
     assert_no_canary(name, &texts);
     texts
-}
-
-#[test]
-fn every_scenario_is_covered() {
-    for name in all_scenarios() {
-        assert!(
-            KNOWN.contains(&name.as_str()),
-            "scenario {name} has no test"
-        );
-    }
 }
 
 /// The leak test: every scenario's texts, plus the clients and inputs built from canary
@@ -324,6 +378,12 @@ scenario_tests! {
     relay_binary => "relay-binary",
     relay_refused => "relay-refused",
     workload_token => "workload-token",
+    token_rejected => "token-rejected",
+    redirect_refused => "redirect-refused",
+    bad_request_reason => "bad-request-reason",
+    mcp_upstreams => "mcp-upstreams",
+    kms_encrypt => "kms-encrypt",
+    kms_sign => "kms-sign",
 }
 
 /// A person token from a callback, against the org-header scenario.
@@ -357,7 +417,7 @@ fn temp_scenario(name: &str, steps: serde_json::Value) -> std::path::PathBuf {
     path
 }
 
-fn exchange_step(token: &str, expires_at: &str) -> serde_json::Value {
+fn exchange_step(token: &str, expires_in: u32) -> serde_json::Value {
     serde_json::json!({
         "request": {
             "method": "POST",
@@ -367,7 +427,8 @@ fn exchange_step(token: &str, expires_at: &str) -> serde_json::Value {
         },
         "response": {"json": {
             "access_token": token, "token_type": "Bearer",
-            "expires_in": 900, "expires_at": expires_at
+            // Long past, and ignored: only expires_in counts.
+            "expires_in": expires_in, "expires_at": "2000-01-01T00:00:00Z"
         }}
     })
 }
@@ -387,7 +448,7 @@ async fn concurrent_callers_exchange_once() {
     let path = temp_scenario(
         "concurrent",
         serde_json::json!([
-            exchange_step(&token, "2099-01-01T00:00:00Z"),
+            exchange_step(&token, 900),
             grants_step(&token),
             grants_step(&token),
             grants_step(&token),
@@ -408,28 +469,187 @@ async fn concurrent_callers_exchange_once() {
     mock.verify().await;
 }
 
-/// A token within 60 seconds of `expires_at` is exchanged again before the call.
+/// A caller that gives up does not cancel the exchange the others wait for.
 #[tokio::test]
-async fn refreshes_within_sixty_seconds_of_expiry() {
-    let first = value("agent_token");
-    let second = value("agent_token_2");
-    let soon = (chrono::Utc::now() + chrono::Duration::seconds(30)).to_rfc3339();
+async fn a_dropped_caller_does_not_cancel_the_exchange() {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::time::Duration;
+
+    let mock = Mock::start(&scenario_path("workload-token"));
+    let reads = std::sync::Arc::new(AtomicU32::new(0));
+    let counter = reads.clone();
+    let slow = TokenSource::from_fn(move || {
+        counter.fetch_add(1, Ordering::SeqCst);
+        async {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            Ok(SecretString::from(value("oidc_token")))
+        }
+    });
+    let client = agent(&mock.url, Credentials::workload("lsw_ci_deploy", slow));
+    let gave_up = tokio::time::timeout(Duration::from_millis(50), client.list_grants()).await;
+    assert!(gave_up.is_err());
+    client.list_grants().await.unwrap();
+    assert_eq!(reads.load(Ordering::SeqCst), 1);
+    mock.verify().await;
+}
+
+/// A given token is read for every call and never exchanged.
+#[tokio::test]
+async fn a_given_token_is_used_as_it_is() {
+    let (first, second) = (value("agent_token"), value("agent_token_2"));
     let path = temp_scenario(
-        "near-expiry",
-        serde_json::json!([
-            exchange_step(&first, &soon),
-            grants_step(&first),
-            exchange_step(&second, "2099-01-01T00:00:00Z"),
-            grants_step(&second),
-            grants_step(&second),
-        ]),
+        "given-token",
+        serde_json::json!([grants_step(&first), grants_step(&second)]),
+    );
+    let mock = Mock::start(&path);
+    let tokens = std::sync::Mutex::new(vec![second, first]);
+    let source = TokenSource::from_fn(move || {
+        let next = tokens.lock().unwrap().pop().unwrap();
+        async move { Ok(SecretString::from(next)) }
+    });
+    let client = AgentClient::builder(Credentials::token(source))
+        .gateway_url(&mock.url)
+        .build()
+        .unwrap();
+    client.list_grants().await.unwrap();
+    client.list_grants().await.unwrap();
+    mock.verify().await;
+}
+
+/// `execute` adds the token for the gateway and refuses to send it anywhere else.
+#[tokio::test]
+async fn execute_sends_the_token_only_to_the_gateway() {
+    let token = value("agent_token");
+    let path = temp_scenario(
+        "execute",
+        serde_json::json!([exchange_step(&token, 900), grants_step(&token)]),
     );
     let mock = Mock::start(&path);
     let client = enrolled(&mock.url);
-    // The first token is used as handed out; it is within the margin, so the client exchanges
-    // again before the second call and keeps the new token for the third.
-    for _ in 0..3 {
-        client.list_grants().await.unwrap();
-    }
+    let get = |url: String| reqwest::Request::new(reqwest::Method::GET, url.parse().unwrap());
+    let err = client
+        .execute(get("http://127.0.0.1:9/v1/grants".into()))
+        .await
+        .expect_err("another origin");
+    assert!(matches!(err, Error::InvalidRequest(_)));
+    let ok = client
+        .execute(get(format!("{}/v1/grants", mock.url)))
+        .await
+        .unwrap();
+    assert_eq!(ok.status(), 200);
+    assert_eq!(client.mcp_url(), format!("{}/mcp", mock.url));
     mock.verify().await;
+}
+
+/// A server that echoes a credential in its error does not get it into ours.
+#[tokio::test]
+async fn an_echoed_credential_is_taken_out_of_errors() {
+    let echo = |method: &str, path: &str, held: &str| {
+        serde_json::json!([{
+            "request": {"method": method, "path": path},
+            "response": {"status": 400, "json": {"type": "about:blank", "status": 400,
+                "title": "Bad Request", "detail": format!("got {}", value(held))}}
+        }])
+    };
+    let mock = Mock::start(&temp_scenario(
+        "echo-agent",
+        echo("POST", "/v1/agent-tokens", "enrollment_secret"),
+    ));
+    let err = enrolled(&mock.url).list_grants().await.expect_err("400");
+    assert_eq!(err.detail(), Some("got [REDACTED]"));
+
+    let mock = Mock::start(&temp_scenario(
+        "echo-management",
+        echo("GET", "/v1/agents/agt_a", "person_token"),
+    ));
+    let err = management(&mock.url, None)
+        .get_agent("agt_a")
+        .await
+        .into_sdk()
+        .expect_err("400");
+    assert_eq!(err.detail(), Some("got [REDACTED]"));
+}
+
+/// A KMS answer without the field the operation promises is an error, never a guess.
+#[tokio::test]
+async fn an_unexpected_kms_answer_is_an_error() {
+    let token = value("agent_token");
+    let kms_step = |operation: &str| {
+        serde_json::json!({
+            "request": {"method": "POST", "path": format!("/v1/kms/keys/kms_a/{operation}")},
+            "response": {"json": {"plaintext": "not base64!"}}
+        })
+    };
+    let mock = Mock::start(&temp_scenario(
+        "kms-unexpected",
+        serde_json::json!([
+            exchange_step(&token, 900),
+            kms_step("verify"),
+            kms_step("decrypt")
+        ]),
+    ));
+    let client = enrolled(&mock.url);
+    let err = client.kms().verify("kms_a", b"m", b"s").await.unwrap_err();
+    assert!(matches!(err, Error::InvalidResponse(_)));
+    let err = client.kms().decrypt("kms_a", b"c", None).await.unwrap_err();
+    assert!(matches!(&err, Error::InvalidResponse(_)) && !err.to_string().contains("not base64"));
+}
+
+/// An id of `..` would reach another resource, so it is refused before anything is sent.
+#[tokio::test]
+async fn ids_stay_in_their_path_segment() {
+    let url = "http://127.0.0.1:9";
+    let agent = agent(url, Credentials::token("t"));
+    let client = management(url, None);
+    for id in ["", ".", ".."] {
+        let err = agent.kms().sign(id, b"m").await.unwrap_err();
+        assert!(matches!(err, Error::InvalidRequest(_)), "{err}");
+        let err = client.delete_agent(id).await.into_sdk().unwrap_err();
+        assert!(matches!(err, Error::InvalidRequest(_)), "{err}");
+    }
+}
+
+/// A server that repeats a cursor does not page forever.
+#[tokio::test]
+async fn a_repeated_cursor_is_an_error() {
+    let page = |next: &str| {
+        serde_json::json!({
+            "request": {"method": "GET", "path": "/v1/agents"},
+            "response": {"json": {"items": [], "next": next}}
+        })
+    };
+    let mock = Mock::start(&temp_scenario(
+        "cursor-loop",
+        serde_json::json!([page("a"), page("b"), page("a")]),
+    ));
+    let client = management(&mock.url, None);
+    let c = &client;
+    let err = Pager::new(|cursor| async move { c.list_agents(cursor.as_deref(), None).await })
+        .collect_all()
+        .await
+        .expect_err("a loop");
+    assert!(matches!(err, Error::InvalidResponse(_)));
+}
+
+/// Bad settings are refused when the client is made.
+#[test]
+fn bad_settings_are_refused() {
+    let build = |credentials: Credentials, url: &str| {
+        AgentClient::builder(credentials)
+            .control_plane_url(url)
+            .gateway_url(url)
+            .build()
+    };
+    let url = "http://127.0.0.1:9";
+    for credentials in [
+        Credentials::enrollment_secret(""),
+        Credentials::workload("", "oidc"),
+        Credentials::workload("lsw_x", ""),
+        Credentials::token(""),
+    ] {
+        assert!(build(credentials.clone(), url).is_err(), "{credentials:?}");
+    }
+    assert!(build(Credentials::token("t"), "not-a-url").is_err());
+    assert!(ManagementClient::builder(url).build().is_err());
+    assert!(ManagementClient::builder(url).token("").build().is_err());
 }

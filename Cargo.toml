@@ -4,25 +4,26 @@ version = "0.1.0-beta.1"
 edition = "2024"
 rust-version = "1.88"
 license = "Apache-2.0"
-description = "Client library for Locksmith: the management API and the agent client (token exchange, grants, relay, AWS credentials)."
-repository = "https://github.com/locksmith-hq/locksmith-sdks"
+description = "Client library for Locksmith: the management API and the agent client (token exchange, grants, relay, AWS credentials, KMS)."
+repository = "https://github.com/locksmith-hq/locksmith-rust"
 readme = "README.md"
 keywords = ["locksmith", "secrets", "agents", "api-client"]
 categories = ["api-bindings", "authentication"]
-# Not published yet; see the repository README.
+# Not published yet.
 publish = false
-exclude = ["codegen/", "target/"]
+include = ["src/", "README.md", "CHANGELOG.md", "LICENSE"]
 
 [dependencies]
 base64 = "0.22"
-chrono = { version = "0.4", default-features = false, features = ["serde", "clock", "std"] }
+http = "1"
+jiff = { version = "1", default-features = false, features = ["serde", "std"] }
 progenitor-client = "=0.17.1"
 regress = "0.12"
 reqwest = { version = "0.13", default-features = false, features = ["json", "query", "rustls", "http2", "charset"] }
 secrecy = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["sync", "time"] }
+tokio = { version = "1", features = ["rt", "sync", "time"] }
 uuid = { version = "1", features = ["serde"] }
 
 [dev-dependencies]

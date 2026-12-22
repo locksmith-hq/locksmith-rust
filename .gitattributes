@@ -1,0 +1,3 @@
+src/management/generated.rs linguist-generated=true
+src/agent/generated.rs linguist-generated=true
+spec/*.json linguist-generated=true

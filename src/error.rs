@@ -1,10 +1,11 @@
 use std::fmt;
+use std::sync::Arc;
 
 /// Every failure the SDK reports.
 ///
 /// No variant carries a token, an enrollment secret, an OIDC token or an AWS secret: bodies the
 /// SDK sends are never echoed, and transport errors are stripped of their URL.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 #[non_exhaustive]
 pub enum Error {
     /// The control plane answered with an RFC 9457 problem (`application/problem+json`).
@@ -35,12 +36,12 @@ pub enum Error {
         status: u16,
     },
     /// The request could not be sent or the answer could not be read.
-    Transport(reqwest::Error),
+    Transport(Arc<reqwest::Error>),
     /// A 2xx answer whose body did not match the API description.
     InvalidResponse(String),
     /// The caller's input was rejected before anything was sent.
     InvalidRequest(String),
-    /// The person-token callback failed.
+    /// A token callback failed, or gave an empty token.
     TokenSource(String),
 }
 
@@ -80,6 +81,19 @@ impl Error {
         }
     }
 
+    /// For a gateway `bad_request`: which check failed.
+    pub fn reason(&self) -> Option<&str> {
+        match self {
+            Error::Gateway { reason, .. } => reason.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// Whether the call ran out of time.
+    pub fn is_timeout(&self) -> bool {
+        matches!(self, Error::Transport(e) if e.is_timeout())
+    }
+
     /// The gateway's request id (gateway errors).
     pub fn request_id(&self) -> Option<&str> {
         match self {
@@ -90,7 +104,7 @@ impl Error {
 
     pub(crate) fn transport(e: reqwest::Error) -> Self {
         // The URL holds no credential today, but a caller's base URL could carry userinfo.
-        Error::Transport(e.without_url())
+        Error::Transport(Arc::new(e.without_url()))
     }
 
     /// A body that did not decode. serde's message can quote the offending value, which could be
@@ -175,7 +189,7 @@ impl fmt::Display for Error {
             Error::Transport(e) => write!(f, "transport error: {e}"),
             Error::InvalidResponse(m) => write!(f, "invalid response: {m}"),
             Error::InvalidRequest(m) => write!(f, "invalid request: {m}"),
-            Error::TokenSource(m) => write!(f, "person token source failed: {m}"),
+            Error::TokenSource(m) => write!(f, "reading the token failed: {m}"),
         }
     }
 }
@@ -183,7 +197,7 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Error::Transport(e) => Some(e),
+            Error::Transport(e) => Some(e.as_ref()),
             _ => None,
         }
     }

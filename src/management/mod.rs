@@ -25,16 +25,15 @@
 //! Errors come back as [`progenitor_client::Error`] with a [`types::Problem`] body; `?` turns
 //! them into [`crate::Error`] (`Error::Problem` with status, title and detail).
 
+use std::collections::HashSet;
 use std::fmt;
 use std::future::Future;
 use std::ops::Deref;
-use std::pin::Pin;
-use std::sync::Arc;
 
 use progenitor_client::{ClientHooks, ClientInfo, OperationInfo};
 use reqwest::header::{AUTHORIZATION, HeaderName, HeaderValue};
-use secrecy::{ExposeSecret, SecretString};
 
+use crate::http::{base_url, bearer, build_http, scrub};
 use crate::{Error, REDACTED};
 
 #[allow(
@@ -44,71 +43,24 @@ use crate::{Error, REDACTED};
     unused_imports,
     unreachable_pub,
     dead_code,
-    mismatched_lifetime_syntaxes
+    mismatched_lifetime_syntaxes,
+    rustdoc::all
 )]
 #[rustfmt::skip]
 pub mod generated;
 
+/// A path parameter of a generated operation. The error type is the generated code's.
+#[allow(clippy::result_large_err)]
+fn path_segment(id: &str) -> Result<String, progenitor_client::Error<generated::types::Problem>> {
+    crate::http::path_segment(id)
+        .ok_or_else(|| progenitor_client::Error::InvalidRequest(crate::http::BAD_SEGMENT.into()))
+}
+
+pub use crate::TokenSource;
 pub use generated::{Client as GeneratedClient, ResponseValue, types};
 
 /// The header that picks the org (team workspace) a person acts in.
 pub const ORG_HEADER: &str = "x-locksmith-org";
-
-type TokenFuture = Pin<Box<dyn Future<Output = Result<SecretString, Error>> + Send>>;
-
-/// Where the person's access token comes from.
-#[derive(Clone)]
-pub enum TokenSource {
-    /// A fixed token.
-    Static(SecretString),
-    /// Called before every request, so it can refresh the token from the OIDC issuer.
-    Callback(Arc<dyn Fn() -> TokenFuture + Send + Sync>),
-}
-
-impl TokenSource {
-    /// A callback called before every request.
-    pub fn from_fn<F, Fut>(f: F) -> Self
-    where
-        F: Fn() -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<SecretString, Error>> + Send + 'static,
-    {
-        TokenSource::Callback(Arc::new(move || Box::pin(f())))
-    }
-
-    async fn token(&self) -> Result<SecretString, Error> {
-        match self {
-            TokenSource::Static(t) => Ok(t.clone()),
-            TokenSource::Callback(f) => f().await,
-        }
-    }
-}
-
-impl fmt::Debug for TokenSource {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            TokenSource::Static(_) => write!(f, "TokenSource::Static({REDACTED})"),
-            TokenSource::Callback(_) => f.write_str("TokenSource::Callback(..)"),
-        }
-    }
-}
-
-impl From<String> for TokenSource {
-    fn from(value: String) -> Self {
-        TokenSource::Static(SecretString::from(value))
-    }
-}
-
-impl From<&str> for TokenSource {
-    fn from(value: &str) -> Self {
-        TokenSource::Static(SecretString::from(value))
-    }
-}
-
-impl From<SecretString> for TokenSource {
-    fn from(value: SecretString) -> Self {
-        TokenSource::Static(value)
-    }
-}
 
 /// How the generated client signs its requests: the person's token and the optional org.
 ///
@@ -158,17 +110,12 @@ impl ClientHooks<Auth> for generated::Client {
     ) -> Result<(), progenitor_client::Error<E>> {
         let auth = self.inner();
         if let Some(source) = &auth.token {
-            let token = source
-                .token()
-                .await
-                .map_err(|e| progenitor_client::Error::Custom(e.to_string()))?;
-            let mut value = HeaderValue::from_str(&format!("Bearer {}", token.expose_secret()))
-                .map_err(|_| {
-                    progenitor_client::Error::InvalidRequest(
-                        "the person token is not a valid header value".into(),
-                    )
-                })?;
-            value.set_sensitive(true);
+            let token = source.token().await.map_err(|e| match e {
+                Error::TokenSource(m) => progenitor_client::Error::Custom(m),
+                other => progenitor_client::Error::Custom(other.to_string()),
+            })?;
+            let value = bearer(&token)
+                .map_err(|e| progenitor_client::Error::InvalidRequest(e.to_string()))?;
             request.headers_mut().insert(AUTHORIZATION, value);
         }
         if let Some(org) = &auth.org {
@@ -181,6 +128,47 @@ impl ClientHooks<Auth> for generated::Client {
         }
         Ok(())
     }
+
+    /// Sends the request. An error answer comes back as a [`types::Problem`] whatever the server
+    /// (or a proxy before it) sent, without the person's token if the answer echoed it.
+    async fn exec(
+        &self,
+        request: reqwest::Request,
+        _info: &OperationInfo,
+    ) -> reqwest::Result<reqwest::Response> {
+        let held = request.headers().get(AUTHORIZATION).cloned();
+        let response = self.client().execute(request).await?;
+        if response.status().is_success() {
+            return Ok(response);
+        }
+        let held = held
+            .as_ref()
+            .and_then(|v| v.as_bytes().strip_prefix(b"Bearer "))
+            .unwrap_or_default();
+        let mut problem = http::Response::new(Vec::new());
+        *problem.status_mut() = response.status();
+        *problem.headers_mut() = response.headers().clone();
+        let body = scrub(&response.bytes().await?, held);
+        *problem.body_mut() = as_problem(problem.status(), body);
+        Ok(problem.into())
+    }
+}
+
+/// `body` if it is a problem, or a problem that says what the status and an OAuth error say.
+fn as_problem(status: reqwest::StatusCode, body: Vec<u8>) -> Vec<u8> {
+    if serde_json::from_slice::<types::Problem>(&body).is_ok() {
+        return body;
+    }
+    let body: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+    let text = |key: &str| body[key].as_str();
+    serde_json::json!({
+        "type": "about:blank",
+        "status": status.as_u16(),
+        "title": text("title").or(status.canonical_reason()).unwrap_or("Error"),
+        "detail": text("detail").or(text("error_description")).or(text("error")),
+    })
+    .to_string()
+    .into_bytes()
 }
 
 /// The management API client. Dereferences to the [generated client](GeneratedClient), so
@@ -216,12 +204,21 @@ impl Deref for ManagementClient {
 }
 
 /// Builds a [`ManagementClient`].
-#[derive(Debug)]
 pub struct ManagementClientBuilder {
     base_url: String,
     token: Option<TokenSource>,
     org: Option<String>,
-    http: Option<reqwest::Client>,
+    http: Option<reqwest::ClientBuilder>,
+}
+
+impl fmt::Debug for ManagementClientBuilder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ManagementClientBuilder")
+            .field("base_url", &self.base_url)
+            .field("token", &self.token)
+            .field("org", &self.org)
+            .finish_non_exhaustive()
+    }
 }
 
 impl ManagementClientBuilder {
@@ -237,8 +234,9 @@ impl ManagementClientBuilder {
         self
     }
 
-    /// Use this `reqwest::Client` (for timeouts, proxies, extra root certificates).
-    pub fn http_client(mut self, http: reqwest::Client) -> Self {
+    /// Build the HTTP client from this (for timeouts, proxies, extra root certificates). The SDK
+    /// turns redirects off, because following one would send credentials to another address.
+    pub fn http_client(mut self, http: reqwest::ClientBuilder) -> Self {
         self.http = Some(http);
         self
     }
@@ -248,14 +246,11 @@ impl ManagementClientBuilder {
         let token = self
             .token
             .ok_or_else(|| Error::InvalidRequest("a person token is required".into()))?;
-        let http = match self.http {
-            Some(h) => h,
-            None => crate::agent::default_http()?,
-        };
+        token.check()?;
         Ok(ManagementClient {
             inner: generated::Client::new_with_client(
-                self.base_url.trim_end_matches('/'),
-                http,
+                &base_url("base_url", &self.base_url)?,
+                build_http(self.http)?,
                 Auth::new(token, self.org),
             ),
         })
@@ -328,6 +323,7 @@ pub trait Page {
 pub struct Pager<F> {
     fetch: F,
     cursor: Option<String>,
+    seen: HashSet<String>,
     done: bool,
 }
 
@@ -351,11 +347,13 @@ where
         Self {
             fetch,
             cursor: None,
+            seen: HashSet::new(),
             done: false,
         }
     }
 
-    /// The next page's items, or `None` after the last page.
+    /// The next page's items, or `None` after the last page. A server that repeats a cursor is an
+    /// error, not an endless list.
     pub async fn next_page(&mut self) -> Result<Option<Vec<P::Item>>, Error> {
         if self.done {
             return Ok(None);
@@ -363,7 +361,15 @@ where
         let page = (self.fetch)(self.cursor.take()).await?.into_inner();
         let (items, next) = page.into_parts();
         match next {
-            Some(n) if !n.is_empty() => self.cursor = Some(n),
+            Some(n) if !n.is_empty() => {
+                if !self.seen.insert(n.clone()) {
+                    self.done = true;
+                    return Err(Error::InvalidResponse(
+                        "the list returned a cursor it already gave".into(),
+                    ));
+                }
+                self.cursor = Some(n);
+            }
             _ => self.done = true,
         }
         Ok(Some(items))
