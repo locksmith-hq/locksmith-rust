@@ -593,8 +593,20 @@ async fn an_unexpected_kms_answer_is_an_error() {
     assert!(matches!(err, Error::InvalidResponse(_)));
     let err = client.kms().decrypt("kms_a", b"c", None).await.unwrap_err();
     assert!(matches!(&err, Error::InvalidResponse(_)) && !err.to_string().contains("not base64"));
-    let err = client.kms().sign("", b"m").await.unwrap_err();
-    assert!(matches!(err, Error::InvalidRequest(_)));
+}
+
+/// An id of `..` would reach another resource, so it is refused before anything is sent.
+#[tokio::test]
+async fn ids_stay_in_their_path_segment() {
+    let url = "http://127.0.0.1:9";
+    let agent = agent(url, Credentials::token("t"));
+    let client = management(url, None);
+    for id in ["", ".", ".."] {
+        let err = agent.kms().sign(id, b"m").await.unwrap_err();
+        assert!(matches!(err, Error::InvalidRequest(_)), "{err}");
+        let err = client.delete_agent(id).await.into_sdk().unwrap_err();
+        assert!(matches!(err, Error::InvalidRequest(_)), "{err}");
+    }
 }
 
 /// A server that repeats a cursor does not page forever.

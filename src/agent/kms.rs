@@ -214,10 +214,8 @@ impl Kms<'_> {
         operation: &str,
         request: types::KmsRequest,
     ) -> Result<types::KmsResult, Error> {
-        if key.is_empty() {
-            return Err(Error::InvalidRequest("the KMS key id is empty".into()));
-        }
-        let key = progenitor_client::encode_path(key);
+        let key = crate::http::path_segment(key)
+            .ok_or_else(|| Error::InvalidRequest(crate::http::BAD_SEGMENT.into()))?;
         let path = format!("/v1/kms/keys/{key}/{operation}");
         self.agent
             .gateway(reqwest::Method::POST, &path, Some(&request))

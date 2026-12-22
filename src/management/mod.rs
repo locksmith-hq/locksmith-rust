@@ -49,6 +49,13 @@ use crate::{Error, REDACTED};
 #[rustfmt::skip]
 pub mod generated;
 
+/// A path parameter of a generated operation. The error type is the generated code's.
+#[allow(clippy::result_large_err)]
+fn path_segment(id: &str) -> Result<String, progenitor_client::Error<generated::types::Problem>> {
+    crate::http::path_segment(id)
+        .ok_or_else(|| progenitor_client::Error::InvalidRequest(crate::http::BAD_SEGMENT.into()))
+}
+
 pub use crate::TokenSource;
 pub use generated::{Client as GeneratedClient, ResponseValue, types};
 

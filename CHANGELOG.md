@@ -26,6 +26,7 @@ First version in its own repository, moved from `locksmith-sdks` with its histor
 - A credential that a server echoes in an error is taken out of it.
 - `Pager` raises an error when a server repeats a cursor, instead of looping forever.
 - Empty credentials and relative URLs are refused when the client is built.
+- An id of `..` is refused. It used to be dropped from the URL, so the call reached another resource.
 
 ### Changed
 

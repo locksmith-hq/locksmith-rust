@@ -88,6 +88,14 @@ pub(crate) async fn call<T: DeserializeOwned>(
     serde_json::from_slice(&bytes).map_err(|e| Error::decode(&e))
 }
 
+pub(crate) const BAD_SEGMENT: &str = "an id must not be empty, \".\" or \"..\"";
+
+/// One escaped path segment, or `None` for an empty or dot segment: parsing the URL would drop it,
+/// and the call would reach another resource.
+pub(crate) fn path_segment(id: &str) -> Option<String> {
+    (!matches!(id, "" | "." | "..")).then(|| progenitor_client::encode_path(id))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

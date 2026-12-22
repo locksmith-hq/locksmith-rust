@@ -5,7 +5,7 @@
 pub use progenitor_client::{ByteStream, ClientInfo, Error, ResponseValue};
 #[allow(unused_imports)]
 use progenitor_client::{
-    encode_path, ClientHooks, OperationInfo, QueryParam, RequestBuilderExt,
+    ClientHooks, OperationInfo, QueryParam, RequestBuilderExt,
 };
 /// Items consumers will typically use such as the Client.
 pub mod prelude {
@@ -8317,7 +8317,7 @@ Arguments:
         grant_id: &'a str,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/access-grants/{}", self.baseurl, encode_path(& grant_id.to_string()),
+            "{}/v1/access-grants/{}", self.baseurl, crate::management::path_segment(& grant_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -8367,7 +8367,7 @@ Arguments:
         body: &'a types::AccessGrantPatch,
     ) -> Result<ResponseValue<types::AccessGrant>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/access-grants/{}", self.baseurl, encode_path(& grant_id.to_string()),
+            "{}/v1/access-grants/{}", self.baseurl, crate::management::path_segment(& grant_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -8623,8 +8623,8 @@ Arguments:
         body: &'a types::ApproveInput,
     ) -> Result<ResponseValue<types::AgentApproval>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/agent-approvals/{}/approve", self.baseurl, encode_path(& approval_id
-            .to_string()),
+            "{}/v1/agent-approvals/{}/approve", self.baseurl, crate::management::path_segment(& approval_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -8677,8 +8677,8 @@ Arguments:
         body: &'a types::DenyInput,
     ) -> Result<ResponseValue<types::AgentApproval>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/agent-approvals/{}/deny", self.baseurl, encode_path(& approval_id
-            .to_string()),
+            "{}/v1/agent-approvals/{}/deny", self.baseurl, crate::management::path_segment(& approval_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -8821,8 +8821,8 @@ Arguments:
         grant_id: &'a str,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/agent-scope-grants/{}", self.baseurl, encode_path(& grant_id
-            .to_string()),
+            "{}/v1/agent-scope-grants/{}", self.baseurl, crate::management::path_segment(& grant_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -8956,8 +8956,8 @@ Arguments:
         session_id: &'a str,
     ) -> Result<ResponseValue<types::AgentSession>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/agent-sessions/{}", self.baseurl, encode_path(& session_id
-            .to_string()),
+            "{}/v1/agent-sessions/{}", self.baseurl, crate::management::path_segment(& session_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -9005,8 +9005,8 @@ Arguments:
         session_id: &'a str,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/agent-sessions/{}/revoke", self.baseurl, encode_path(& session_id
-            .to_string()),
+            "{}/v1/agent-sessions/{}/revoke", self.baseurl, crate::management::path_segment(& session_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -9196,7 +9196,7 @@ Arguments:
         agent_id: &'a str,
     ) -> Result<ResponseValue<types::Agent>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/agents/{}", self.baseurl, encode_path(& agent_id.to_string()),
+            "{}/v1/agents/{}", self.baseurl, crate::management::path_segment(& agent_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -9246,7 +9246,7 @@ Arguments:
         agent_id: &'a str,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/agents/{}", self.baseurl, encode_path(& agent_id.to_string()),
+            "{}/v1/agents/{}", self.baseurl, crate::management::path_segment(& agent_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -9296,7 +9296,7 @@ Arguments:
         body: &'a types::NewAgentBlock,
     ) -> Result<ResponseValue<types::AgentBlock>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/agents/{}/block", self.baseurl, encode_path(& agent_id.to_string()),
+            "{}/v1/agents/{}/block", self.baseurl, crate::management::path_segment(& agent_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -9345,7 +9345,7 @@ Arguments:
         agent_id: &'a str,
     ) -> Result<ResponseValue<types::AgentBlock>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/agents/{}/block", self.baseurl, encode_path(& agent_id.to_string()),
+            "{}/v1/agents/{}/block", self.baseurl, crate::management::path_segment(& agent_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -9395,8 +9395,8 @@ Arguments:
         agent_id: &'a str,
     ) -> Result<ResponseValue<types::AgentEnrollment>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/agents/{}/enrollment-secret", self.baseurl, encode_path(& agent_id
-            .to_string()),
+            "{}/v1/agents/{}/enrollment-secret", self.baseurl, crate::management::path_segment(& agent_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -9450,7 +9450,7 @@ Arguments:
         limit: Option<i32>,
     ) -> Result<ResponseValue<types::PagedAgentGrant>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/agents/{}/grants", self.baseurl, encode_path(& agent_id.to_string()),
+            "{}/v1/agents/{}/grants", self.baseurl, crate::management::path_segment(& agent_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -9502,7 +9502,7 @@ Arguments:
         body: &'a types::NewAgentGrant,
     ) -> Result<ResponseValue<types::AgentGrant>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/agents/{}/grants", self.baseurl, encode_path(& agent_id.to_string()),
+            "{}/v1/agents/{}/grants", self.baseurl, crate::management::path_segment(& agent_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -9555,8 +9555,8 @@ Arguments:
         grant_id: &'a str,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/agents/{}/grants/{}", self.baseurl, encode_path(& agent_id
-            .to_string()), encode_path(& grant_id.to_string()),
+            "{}/v1/agents/{}/grants/{}", self.baseurl, crate::management::path_segment(& agent_id
+            .to_string())?, crate::management::path_segment(& grant_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -9610,8 +9610,8 @@ Arguments:
         body: &'a types::SetLimits,
     ) -> Result<ResponseValue<types::GrantLimits>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/agents/{}/grants/{}/limits", self.baseurl, encode_path(& agent_id
-            .to_string()), encode_path(& grant_id.to_string()),
+            "{}/v1/agents/{}/grants/{}/limits", self.baseurl, crate::management::path_segment(& agent_id
+            .to_string())?, crate::management::path_segment(& grant_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -9664,7 +9664,7 @@ Arguments:
         body: &'a types::SetLimits,
     ) -> Result<ResponseValue<types::Agent>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/agents/{}/limits", self.baseurl, encode_path(& agent_id.to_string()),
+            "{}/v1/agents/{}/limits", self.baseurl, crate::management::path_segment(& agent_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -10074,8 +10074,8 @@ Arguments:
         connection_id: &'a str,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/connections/{}", self.baseurl, encode_path(& connection_id
-            .to_string()),
+            "{}/v1/connections/{}", self.baseurl, crate::management::path_segment(& connection_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -10125,8 +10125,8 @@ Arguments:
         body: &'a types::ConnectionUpdate,
     ) -> Result<ResponseValue<types::Connection>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/connections/{}", self.baseurl, encode_path(& connection_id
-            .to_string()),
+            "{}/v1/connections/{}", self.baseurl, crate::management::path_segment(& connection_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -10175,8 +10175,8 @@ Arguments:
         connection_id: &'a str,
     ) -> Result<ResponseValue<types::Connection>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/connections/{}/check", self.baseurl, encode_path(& connection_id
-            .to_string()),
+            "{}/v1/connections/{}/check", self.baseurl, crate::management::path_segment(& connection_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -10226,8 +10226,8 @@ Arguments:
         field: &'a str,
     ) -> Result<ResponseValue<types::ChoiceList>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/connections/{}/options/{}", self.baseurl, encode_path(& connection_id
-            .to_string()), encode_path(& field.to_string()),
+            "{}/v1/connections/{}/options/{}", self.baseurl, crate::management::path_segment(& connection_id
+            .to_string())?, crate::management::path_segment(& field.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -10277,8 +10277,8 @@ Arguments:
         body: &'a types::ConnectionProjects,
     ) -> Result<ResponseValue<types::Connection>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/connections/{}/projects", self.baseurl, encode_path(& connection_id
-            .to_string()),
+            "{}/v1/connections/{}/projects", self.baseurl, crate::management::path_segment(& connection_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -10503,8 +10503,8 @@ Arguments:
         body: &'a types::GatewayBindingUpdate,
     ) -> Result<ResponseValue<types::GatewayBinding>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/gateway-bindings/{}", self.baseurl, encode_path(& binding_id
-            .to_string()),
+            "{}/v1/gateway-bindings/{}", self.baseurl, crate::management::path_segment(& binding_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -10553,8 +10553,8 @@ Arguments:
         binding_id: &'a str,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/gateway-bindings/{}", self.baseurl, encode_path(& binding_id
-            .to_string()),
+            "{}/v1/gateway-bindings/{}", self.baseurl, crate::management::path_segment(& binding_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -10868,8 +10868,8 @@ Arguments:
         flow_id: &'a str,
     ) -> Result<ResponseValue<types::OAuthFlow>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/integrations/oauth-flows/{}", self.baseurl, encode_path(& flow_id
-            .to_string()),
+            "{}/v1/integrations/oauth-flows/{}", self.baseurl, crate::management::path_segment(& flow_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -11189,7 +11189,7 @@ Arguments:
         key_id: &'a str,
     ) -> Result<ResponseValue<types::KmsKey>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/kms/keys/{}", self.baseurl, encode_path(& key_id.to_string()),
+            "{}/v1/kms/keys/{}", self.baseurl, crate::management::path_segment(& key_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -11239,7 +11239,7 @@ Arguments:
         body: &'a types::KmsKeyUpdate,
     ) -> Result<ResponseValue<types::KmsKey>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/kms/keys/{}", self.baseurl, encode_path(& key_id.to_string()),
+            "{}/v1/kms/keys/{}", self.baseurl, crate::management::path_segment(& key_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -11292,8 +11292,8 @@ Arguments:
         body: &'a types::KmsKeyDeletion,
     ) -> Result<ResponseValue<types::KmsKey>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/kms/keys/{}/deletion", self.baseurl, encode_path(& key_id
-            .to_string()),
+            "{}/v1/kms/keys/{}/deletion", self.baseurl, crate::management::path_segment(& key_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -11344,8 +11344,8 @@ Arguments:
         key_id: &'a str,
     ) -> Result<ResponseValue<types::KmsKey>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/kms/keys/{}/deletion", self.baseurl, encode_path(& key_id
-            .to_string()),
+            "{}/v1/kms/keys/{}/deletion", self.baseurl, crate::management::path_segment(& key_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -11393,7 +11393,7 @@ Arguments:
         key_id: &'a str,
     ) -> Result<ResponseValue<types::KmsGrantList>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/kms/keys/{}/grants", self.baseurl, encode_path(& key_id.to_string()),
+            "{}/v1/kms/keys/{}/grants", self.baseurl, crate::management::path_segment(& key_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -11445,7 +11445,7 @@ Arguments:
         body: &'a types::NewKmsGrant,
     ) -> Result<ResponseValue<types::KmsGrant>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/kms/keys/{}/grants", self.baseurl, encode_path(& key_id.to_string()),
+            "{}/v1/kms/keys/{}/grants", self.baseurl, crate::management::path_segment(& key_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -11496,8 +11496,8 @@ Arguments:
         grant_id: &'a str,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/kms/keys/{}/grants/{}", self.baseurl, encode_path(& key_id
-            .to_string()), encode_path(& grant_id.to_string()),
+            "{}/v1/kms/keys/{}/grants/{}", self.baseurl, crate::management::path_segment(& key_id
+            .to_string())?, crate::management::path_segment(& grant_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -11549,8 +11549,8 @@ Arguments:
         body: &'a types::KmsGrantUpdate,
     ) -> Result<ResponseValue<types::KmsGrant>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/kms/keys/{}/grants/{}", self.baseurl, encode_path(& key_id
-            .to_string()), encode_path(& grant_id.to_string()),
+            "{}/v1/kms/keys/{}/grants/{}", self.baseurl, crate::management::path_segment(& key_id
+            .to_string())?, crate::management::path_segment(& grant_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -11603,8 +11603,8 @@ Arguments:
         version: Option<i32>,
     ) -> Result<ResponseValue<types::KmsPublicKey>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/kms/keys/{}/public-key", self.baseurl, encode_path(& key_id
-            .to_string()),
+            "{}/v1/kms/keys/{}/public-key", self.baseurl, crate::management::path_segment(& key_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -11655,7 +11655,7 @@ Arguments:
         key_id: &'a str,
     ) -> Result<ResponseValue<types::KmsKey>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/kms/keys/{}/rotate", self.baseurl, encode_path(& key_id.to_string()),
+            "{}/v1/kms/keys/{}/rotate", self.baseurl, crate::management::path_segment(& key_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -11707,7 +11707,7 @@ Arguments:
         body: &'a types::KmsVerifyRequest,
     ) -> Result<ResponseValue<types::KmsVerifyResult>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/kms/keys/{}/verify", self.baseurl, encode_path(& key_id.to_string()),
+            "{}/v1/kms/keys/{}/verify", self.baseurl, crate::management::path_segment(& key_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -11756,8 +11756,8 @@ Arguments:
         key_id: &'a str,
     ) -> Result<ResponseValue<types::KmsKeyVersionList>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/kms/keys/{}/versions", self.baseurl, encode_path(& key_id
-            .to_string()),
+            "{}/v1/kms/keys/{}/versions", self.baseurl, crate::management::path_segment(& key_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -11805,8 +11805,8 @@ Arguments:
         agent_id: &'a str,
     ) -> Result<ResponseValue<types::AgentMcpAccess>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/mcp-access/agents/{}", self.baseurl, encode_path(& agent_id
-            .to_string()),
+            "{}/v1/mcp-access/agents/{}", self.baseurl, crate::management::path_segment(& agent_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -12184,7 +12184,7 @@ Arguments:
         server_id: &'a str,
     ) -> Result<ResponseValue<types::McpServer>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/mcp-servers/{}", self.baseurl, encode_path(& server_id.to_string()),
+            "{}/v1/mcp-servers/{}", self.baseurl, crate::management::path_segment(& server_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -12232,7 +12232,7 @@ Arguments:
         server_id: &'a str,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/mcp-servers/{}", self.baseurl, encode_path(& server_id.to_string()),
+            "{}/v1/mcp-servers/{}", self.baseurl, crate::management::path_segment(& server_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -12282,7 +12282,7 @@ Arguments:
         body: &'a types::McpServerPatch,
     ) -> Result<ResponseValue<types::McpServer>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/mcp-servers/{}", self.baseurl, encode_path(& server_id.to_string()),
+            "{}/v1/mcp-servers/{}", self.baseurl, crate::management::path_segment(& server_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -12333,8 +12333,8 @@ Arguments:
         body: &'a types::AccessPreviewRequest,
     ) -> Result<ResponseValue<types::AccessPreview>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/mcp-servers/{}/access-preview", self.baseurl, encode_path(& server_id
-            .to_string()),
+            "{}/v1/mcp-servers/{}/access-preview", self.baseurl, crate::management::path_segment(& server_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -12385,8 +12385,8 @@ Arguments:
         agent_id: &'a str,
     ) -> Result<ResponseValue<types::AccessCheck>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/mcp-servers/{}/check", self.baseurl, encode_path(& server_id
-            .to_string()),
+            "{}/v1/mcp-servers/{}/check", self.baseurl, crate::management::path_segment(& server_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -12435,8 +12435,8 @@ Arguments:
         server_id: &'a str,
     ) -> Result<ResponseValue<types::McpServer>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/mcp-servers/{}/connection-check", self.baseurl, encode_path(&
-            server_id.to_string()),
+            "{}/v1/mcp-servers/{}/connection-check", self.baseurl, crate::management::path_segment(&
+            server_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -12486,8 +12486,8 @@ Arguments:
         body: &'a types::McpServerIcon,
     ) -> Result<ResponseValue<types::McpServer>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/mcp-servers/{}/icon", self.baseurl, encode_path(& server_id
-            .to_string()),
+            "{}/v1/mcp-servers/{}/icon", self.baseurl, crate::management::path_segment(& server_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -12536,8 +12536,8 @@ Arguments:
         server_id: &'a str,
     ) -> Result<ResponseValue<types::McpRuleList>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/mcp-servers/{}/rules", self.baseurl, encode_path(& server_id
-            .to_string()),
+            "{}/v1/mcp-servers/{}/rules", self.baseurl, crate::management::path_segment(& server_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -12589,8 +12589,8 @@ Arguments:
         body: &'a types::NewMcpRuleBody,
     ) -> Result<ResponseValue<types::McpRule>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/mcp-servers/{}/rules", self.baseurl, encode_path(& server_id
-            .to_string()),
+            "{}/v1/mcp-servers/{}/rules", self.baseurl, crate::management::path_segment(& server_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -12641,8 +12641,8 @@ Arguments:
         rule_id: &'a str,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/mcp-servers/{}/rules/{}", self.baseurl, encode_path(& server_id
-            .to_string()), encode_path(& rule_id.to_string()),
+            "{}/v1/mcp-servers/{}/rules/{}", self.baseurl, crate::management::path_segment(& server_id
+            .to_string())?, crate::management::path_segment(& rule_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -12690,8 +12690,8 @@ Arguments:
         server_id: &'a str,
     ) -> Result<ResponseValue<types::McpToolList>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/mcp-servers/{}/tools", self.baseurl, encode_path(& server_id
-            .to_string()),
+            "{}/v1/mcp-servers/{}/tools", self.baseurl, crate::management::path_segment(& server_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -12743,8 +12743,8 @@ Arguments:
         body: &'a types::ToolReview,
     ) -> Result<ResponseValue<types::McpTool>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/mcp-servers/{}/tools/{}/risk", self.baseurl, encode_path(& server_id
-            .to_string()), encode_path(& tool.to_string()),
+            "{}/v1/mcp-servers/{}/tools/{}/risk", self.baseurl, crate::management::path_segment(& server_id
+            .to_string())?, crate::management::path_segment(& tool.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -12888,8 +12888,8 @@ Arguments:
         client_row_id: &'a str,
     ) -> Result<ResponseValue<types::McpClient>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/mcp/clients/{}/revoke", self.baseurl, encode_path(& client_row_id
-            .to_string()),
+            "{}/v1/mcp/clients/{}/revoke", self.baseurl, crate::management::path_segment(& client_row_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -12982,8 +12982,8 @@ Arguments:
         body: &'a types::HubConnectionPatch,
     ) -> Result<ResponseValue<types::HubConnectionView>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/mcp/connections/{}", self.baseurl, encode_path(& connection_id
-            .to_string()),
+            "{}/v1/mcp/connections/{}", self.baseurl, crate::management::path_segment(& connection_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -13032,8 +13032,8 @@ Arguments:
         connection_id: &'a str,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/mcp/connections/{}/revoke", self.baseurl, encode_path(& connection_id
-            .to_string()),
+            "{}/v1/mcp/connections/{}/revoke", self.baseurl, crate::management::path_segment(& connection_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -13173,8 +13173,8 @@ Arguments:
         body: &'a types::McpToolSettingUpdate,
     ) -> Result<ResponseValue<types::McpToolSetting>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/mcp/tools/{}/{}", self.baseurl, encode_path(& layer.to_string()),
-            encode_path(& tool.to_string()),
+            "{}/v1/mcp/tools/{}/{}", self.baseurl, crate::management::path_segment(& layer.to_string())?,
+            crate::management::path_segment(& tool.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -14165,7 +14165,7 @@ Arguments:
         id: &'a str,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/notifications/{}/read", self.baseurl, encode_path(& id.to_string()),
+            "{}/v1/notifications/{}/read", self.baseurl, crate::management::path_segment(& id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -15034,7 +15034,7 @@ Arguments:
         body: &'a types::NewHold,
     ) -> Result<ResponseValue<types::WorkspaceHolds>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/orgs/current/holds/{}", self.baseurl, encode_path(& key.to_string()),
+            "{}/v1/orgs/current/holds/{}", self.baseurl, crate::management::path_segment(& key.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -15085,7 +15085,7 @@ Arguments:
         key: &'a str,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/orgs/current/holds/{}", self.baseurl, encode_path(& key.to_string()),
+            "{}/v1/orgs/current/holds/{}", self.baseurl, crate::management::path_segment(& key.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -15366,8 +15366,8 @@ Arguments:
         invite_id: &'a str,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/orgs/current/invites/{}", self.baseurl, encode_path(& invite_id
-            .to_string()),
+            "{}/v1/orgs/current/invites/{}", self.baseurl, crate::management::path_segment(& invite_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -15465,8 +15465,8 @@ Arguments:
         user_id: &'a str,
     ) -> Result<ResponseValue<types::MemberDetail>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/orgs/current/members/{}", self.baseurl, encode_path(& user_id
-            .to_string()),
+            "{}/v1/orgs/current/members/{}", self.baseurl, crate::management::path_segment(& user_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -15516,8 +15516,8 @@ Arguments:
         user_id: &'a str,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/orgs/current/members/{}", self.baseurl, encode_path(& user_id
-            .to_string()),
+            "{}/v1/orgs/current/members/{}", self.baseurl, crate::management::path_segment(& user_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -15567,8 +15567,8 @@ Arguments:
         body: &'a types::PatchMember,
     ) -> Result<ResponseValue<types::Member>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/orgs/current/members/{}", self.baseurl, encode_path(& user_id
-            .to_string()),
+            "{}/v1/orgs/current/members/{}", self.baseurl, crate::management::path_segment(& user_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -15619,8 +15619,8 @@ Arguments:
         body: &'a types::NewAgentBlock,
     ) -> Result<ResponseValue<types::AgentBlock>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/orgs/current/members/{}/agent-block", self.baseurl, encode_path(&
-            user_id.to_string()),
+            "{}/v1/orgs/current/members/{}/agent-block", self.baseurl, crate::management::path_segment(&
+            user_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -15669,8 +15669,8 @@ Arguments:
         user_id: &'a str,
     ) -> Result<ResponseValue<types::AgentBlock>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/orgs/current/members/{}/agent-block", self.baseurl, encode_path(&
-            user_id.to_string()),
+            "{}/v1/orgs/current/members/{}/agent-block", self.baseurl, crate::management::path_segment(&
+            user_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -15721,7 +15721,7 @@ Arguments:
     ) -> Result<ResponseValue<types::PasswordResetLink>, Error<types::Problem>> {
         let url = format!(
             "{}/v1/orgs/current/members/{}/password-reset-link", self.baseurl,
-            encode_path(& user_id.to_string()),
+            crate::management::path_segment(& user_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -15771,8 +15771,8 @@ Arguments:
         user_id: &'a str,
     ) -> Result<ResponseValue<types::SignInPass>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/orgs/current/members/{}/sign-in-pass", self.baseurl, encode_path(&
-            user_id.to_string()),
+            "{}/v1/orgs/current/members/{}/sign-in-pass", self.baseurl, crate::management::path_segment(&
+            user_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -15953,7 +15953,7 @@ Arguments:
         org_id: &'a str,
     ) -> Result<ResponseValue<types::Org>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/orgs/{}", self.baseurl, encode_path(& org_id.to_string()),
+            "{}/v1/orgs/{}", self.baseurl, crate::management::path_segment(& org_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -16007,7 +16007,7 @@ Arguments:
         org_id: &'a str,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/orgs/{}", self.baseurl, encode_path(& org_id.to_string()),
+            "{}/v1/orgs/{}", self.baseurl, crate::management::path_segment(& org_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -16057,7 +16057,7 @@ Arguments:
         body: &'a types::NewOrg,
     ) -> Result<ResponseValue<types::Org>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/orgs/{}", self.baseurl, encode_path(& org_id.to_string()),
+            "{}/v1/orgs/{}", self.baseurl, crate::management::path_segment(& org_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -16288,7 +16288,7 @@ Arguments:
         ca_id: &'a str,
     ) -> Result<ResponseValue<types::Authority>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/pki/authorities/{}", self.baseurl, encode_path(& ca_id.to_string()),
+            "{}/v1/pki/authorities/{}", self.baseurl, crate::management::path_segment(& ca_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -16338,8 +16338,8 @@ Arguments:
         body: &'a types::NewCertificate,
     ) -> Result<ResponseValue<types::IssuedCertificate>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/pki/authorities/{}/certificates", self.baseurl, encode_path(& ca_id
-            .to_string()),
+            "{}/v1/pki/authorities/{}/certificates", self.baseurl, crate::management::path_segment(& ca_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -16388,8 +16388,8 @@ Arguments:
         ca_id: &'a str,
     ) -> Result<ResponseValue<ByteStream>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/pki/authorities/{}/chain", self.baseurl, encode_path(& ca_id
-            .to_string()),
+            "{}/v1/pki/authorities/{}/chain", self.baseurl, crate::management::path_segment(& ca_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -16429,8 +16429,8 @@ Arguments:
         ca_id: &'a str,
     ) -> Result<ResponseValue<ByteStream>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/pki/authorities/{}/crl", self.baseurl, encode_path(& ca_id
-            .to_string()),
+            "{}/v1/pki/authorities/{}/crl", self.baseurl, crate::management::path_segment(& ca_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -16474,8 +16474,8 @@ no list, so take it out of trust stores instead.
         reason: Option<&'a str>,
     ) -> Result<ResponseValue<types::Authority>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/pki/authorities/{}/disable", self.baseurl, encode_path(& ca_id
-            .to_string()),
+            "{}/v1/pki/authorities/{}/disable", self.baseurl, crate::management::path_segment(& ca_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -16574,8 +16574,8 @@ Arguments:
         certificate_id: &'a str,
     ) -> Result<ResponseValue<types::IssuedCertificate>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/pki/certificates/{}", self.baseurl, encode_path(& certificate_id
-            .to_string()),
+            "{}/v1/pki/certificates/{}", self.baseurl, crate::management::path_segment(& certificate_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -16625,8 +16625,8 @@ Arguments:
         body: &'a types::Revocation,
     ) -> Result<ResponseValue<types::IssuedCertificate>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/pki/certificates/{}/revoke", self.baseurl, encode_path(&
-            certificate_id.to_string()),
+            "{}/v1/pki/certificates/{}/revoke", self.baseurl, crate::management::path_segment(&
+            certificate_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -16720,7 +16720,7 @@ Arguments:
         body: &'a types::PolicyChange,
     ) -> Result<ResponseValue<types::Policy>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/policies/{}", self.baseurl, encode_path(& key.to_string()),
+            "{}/v1/policies/{}", self.baseurl, crate::management::path_segment(& key.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -16864,7 +16864,7 @@ Arguments:
         project_id: &'a str,
     ) -> Result<ResponseValue<types::Project>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}", self.baseurl, encode_path(& project_id.to_string()),
+            "{}/v1/projects/{}", self.baseurl, crate::management::path_segment(& project_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -16912,7 +16912,7 @@ Arguments:
         project_id: &'a str,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}", self.baseurl, encode_path(& project_id.to_string()),
+            "{}/v1/projects/{}", self.baseurl, crate::management::path_segment(& project_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -16962,7 +16962,7 @@ Arguments:
         body: &'a types::Patch,
     ) -> Result<ResponseValue<types::Project>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}", self.baseurl, encode_path(& project_id.to_string()),
+            "{}/v1/projects/{}", self.baseurl, crate::management::path_segment(& project_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -17013,8 +17013,8 @@ Arguments:
         body: &'a types::NewProjectAvatar,
     ) -> Result<ResponseValue<types::Project>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}/avatar", self.baseurl, encode_path(& project_id
-            .to_string()),
+            "{}/v1/projects/{}/avatar", self.baseurl, crate::management::path_segment(& project_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -17063,8 +17063,8 @@ Arguments:
         project_id: &'a str,
     ) -> Result<ResponseValue<types::ConnectionList>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}/connections", self.baseurl, encode_path(& project_id
-            .to_string()),
+            "{}/v1/projects/{}/connections", self.baseurl, crate::management::path_segment(& project_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -17116,8 +17116,8 @@ Arguments:
         limit: Option<i32>,
     ) -> Result<ResponseValue<types::PagedEnvironment>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}/environments", self.baseurl, encode_path(& project_id
-            .to_string()),
+            "{}/v1/projects/{}/environments", self.baseurl, crate::management::path_segment(& project_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -17169,8 +17169,8 @@ Arguments:
         body: &'a types::NewEnvironment,
     ) -> Result<ResponseValue<types::Environment>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}/environments", self.baseurl, encode_path(& project_id
-            .to_string()),
+            "{}/v1/projects/{}/environments", self.baseurl, crate::management::path_segment(& project_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -17221,8 +17221,8 @@ Arguments:
         environment_id: &'a str,
     ) -> Result<ResponseValue<types::Environment>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}/environments/{}", self.baseurl, encode_path(& project_id
-            .to_string()), encode_path(& environment_id.to_string()),
+            "{}/v1/projects/{}/environments/{}", self.baseurl, crate::management::path_segment(& project_id
+            .to_string())?, crate::management::path_segment(& environment_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -17272,8 +17272,8 @@ Arguments:
         environment_id: &'a str,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}/environments/{}", self.baseurl, encode_path(& project_id
-            .to_string()), encode_path(& environment_id.to_string()),
+            "{}/v1/projects/{}/environments/{}", self.baseurl, crate::management::path_segment(& project_id
+            .to_string())?, crate::management::path_segment(& environment_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -17325,8 +17325,8 @@ Arguments:
         body: &'a types::EnvironmentPatch,
     ) -> Result<ResponseValue<types::Environment>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}/environments/{}", self.baseurl, encode_path(& project_id
-            .to_string()), encode_path(& environment_id.to_string()),
+            "{}/v1/projects/{}/environments/{}", self.baseurl, crate::management::path_segment(& project_id
+            .to_string())?, crate::management::path_segment(& environment_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -17380,8 +17380,8 @@ Arguments:
     ) -> Result<ResponseValue<types::IntegrationCredential>, Error<types::Problem>> {
         let url = format!(
             "{}/v1/projects/{}/environments/{}/integration-credentials", self.baseurl,
-            encode_path(& project_id.to_string()), encode_path(& environment_id
-            .to_string()),
+            crate::management::path_segment(& project_id.to_string())?, crate::management::path_segment(& environment_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -17434,8 +17434,8 @@ Arguments:
         body: &'a types::Restriction,
     ) -> Result<ResponseValue<types::Restriction>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}/environments/{}/restricted", self.baseurl, encode_path(&
-            project_id.to_string()), encode_path(& environment_id.to_string()),
+            "{}/v1/projects/{}/environments/{}/restricted", self.baseurl, crate::management::path_segment(&
+            project_id.to_string())?, crate::management::path_segment(& environment_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -17486,8 +17486,8 @@ Arguments:
         environment_id: &'a str,
     ) -> Result<ResponseValue<types::SealKey>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}/environments/{}/seal-key", self.baseurl, encode_path(&
-            project_id.to_string()), encode_path(& environment_id.to_string()),
+            "{}/v1/projects/{}/environments/{}/seal-key", self.baseurl, crate::management::path_segment(&
+            project_id.to_string())?, crate::management::path_segment(& environment_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -17541,8 +17541,8 @@ Arguments:
         limit: Option<i32>,
     ) -> Result<ResponseValue<types::PagedSecret>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}/environments/{}/secrets", self.baseurl, encode_path(&
-            project_id.to_string()), encode_path(& environment_id.to_string()),
+            "{}/v1/projects/{}/environments/{}/secrets", self.baseurl, crate::management::path_segment(&
+            project_id.to_string())?, crate::management::path_segment(& environment_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -17596,8 +17596,8 @@ Arguments:
         body: &'a types::NewSecret,
     ) -> Result<ResponseValue<types::Secret>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}/environments/{}/secrets", self.baseurl, encode_path(&
-            project_id.to_string()), encode_path(& environment_id.to_string()),
+            "{}/v1/projects/{}/environments/{}/secrets", self.baseurl, crate::management::path_segment(&
+            project_id.to_string())?, crate::management::path_segment(& environment_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -17650,9 +17650,9 @@ Arguments:
         secret_id: &'a str,
     ) -> Result<ResponseValue<types::Secret>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}/environments/{}/secrets/{}", self.baseurl, encode_path(&
-            project_id.to_string()), encode_path(& environment_id.to_string()),
-            encode_path(& secret_id.to_string()),
+            "{}/v1/projects/{}/environments/{}/secrets/{}", self.baseurl, crate::management::path_segment(&
+            project_id.to_string())?, crate::management::path_segment(& environment_id.to_string())?,
+            crate::management::path_segment(& secret_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -17704,9 +17704,9 @@ Arguments:
         secret_id: &'a str,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}/environments/{}/secrets/{}", self.baseurl, encode_path(&
-            project_id.to_string()), encode_path(& environment_id.to_string()),
-            encode_path(& secret_id.to_string()),
+            "{}/v1/projects/{}/environments/{}/secrets/{}", self.baseurl, crate::management::path_segment(&
+            project_id.to_string())?, crate::management::path_segment(& environment_id.to_string())?,
+            crate::management::path_segment(& secret_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -17760,9 +17760,9 @@ Arguments:
         body: &'a types::Patch,
     ) -> Result<ResponseValue<types::Secret>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}/environments/{}/secrets/{}", self.baseurl, encode_path(&
-            project_id.to_string()), encode_path(& environment_id.to_string()),
-            encode_path(& secret_id.to_string()),
+            "{}/v1/projects/{}/environments/{}/secrets/{}", self.baseurl, crate::management::path_segment(&
+            project_id.to_string())?, crate::management::path_segment(& environment_id.to_string())?,
+            crate::management::path_segment(& secret_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -17820,8 +17820,8 @@ Arguments:
     ) -> Result<ResponseValue<types::Restriction>, Error<types::Problem>> {
         let url = format!(
             "{}/v1/projects/{}/environments/{}/secrets/{}/restricted", self.baseurl,
-            encode_path(& project_id.to_string()), encode_path(& environment_id
-            .to_string()), encode_path(& secret_id.to_string()),
+            crate::management::path_segment(& project_id.to_string())?, crate::management::path_segment(& environment_id
+            .to_string())?, crate::management::path_segment(& secret_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -17877,8 +17877,8 @@ Arguments:
     ) -> Result<ResponseValue<types::SecretVersion>, Error<types::Problem>> {
         let url = format!(
             "{}/v1/projects/{}/environments/{}/secrets/{}/sealed-versions", self.baseurl,
-            encode_path(& project_id.to_string()), encode_path(& environment_id
-            .to_string()), encode_path(& secret_id.to_string()),
+            crate::management::path_segment(& project_id.to_string())?, crate::management::path_segment(& environment_id
+            .to_string())?, crate::management::path_segment(& secret_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -17932,8 +17932,8 @@ Arguments:
     ) -> Result<ResponseValue<types::SecretUsages>, Error<types::Problem>> {
         let url = format!(
             "{}/v1/projects/{}/environments/{}/secrets/{}/usages", self.baseurl,
-            encode_path(& project_id.to_string()), encode_path(& environment_id
-            .to_string()), encode_path(& secret_id.to_string()),
+            crate::management::path_segment(& project_id.to_string())?, crate::management::path_segment(& environment_id
+            .to_string())?, crate::management::path_segment(& secret_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -17986,8 +17986,8 @@ Arguments:
     ) -> Result<ResponseValue<types::SecretVersionList>, Error<types::Problem>> {
         let url = format!(
             "{}/v1/projects/{}/environments/{}/secrets/{}/versions", self.baseurl,
-            encode_path(& project_id.to_string()), encode_path(& environment_id
-            .to_string()), encode_path(& secret_id.to_string()),
+            crate::management::path_segment(& project_id.to_string())?, crate::management::path_segment(& environment_id
+            .to_string())?, crate::management::path_segment(& secret_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -18042,8 +18042,8 @@ Arguments:
     ) -> Result<ResponseValue<types::SecretVersion>, Error<types::Problem>> {
         let url = format!(
             "{}/v1/projects/{}/environments/{}/secrets/{}/versions", self.baseurl,
-            encode_path(& project_id.to_string()), encode_path(& environment_id
-            .to_string()), encode_path(& secret_id.to_string()),
+            crate::management::path_segment(& project_id.to_string())?, crate::management::path_segment(& environment_id
+            .to_string())?, crate::management::path_segment(& secret_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -18101,9 +18101,9 @@ Arguments:
     ) -> Result<ResponseValue<types::SecretVersion>, Error<types::Problem>> {
         let url = format!(
             "{}/v1/projects/{}/environments/{}/secrets/{}/versions/{}/restore", self
-            .baseurl, encode_path(& project_id.to_string()), encode_path(& environment_id
-            .to_string()), encode_path(& secret_id.to_string()), encode_path(& version
-            .to_string()),
+            .baseurl, crate::management::path_segment(& project_id.to_string())?, crate::management::path_segment(& environment_id
+            .to_string())?, crate::management::path_segment(& secret_id.to_string())?, crate::management::path_segment(& version
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -18151,8 +18151,8 @@ Arguments:
         project_id: &'a str,
     ) -> Result<ResponseValue<types::KmsKeyList>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}/kms/keys", self.baseurl, encode_path(& project_id
-            .to_string()),
+            "{}/v1/projects/{}/kms/keys", self.baseurl, crate::management::path_segment(& project_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -18202,8 +18202,8 @@ Arguments:
         body: &'a types::NewOAuthFlow,
     ) -> Result<ResponseValue<types::OAuthFlowStarted>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}/oauth-flows", self.baseurl, encode_path(& project_id
-            .to_string()),
+            "{}/v1/projects/{}/oauth-flows", self.baseurl, crate::management::path_segment(& project_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -18252,8 +18252,8 @@ Arguments:
         project_id: &'a str,
     ) -> Result<ResponseValue<types::ProductionAccessList>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}/production-access", self.baseurl, encode_path(& project_id
-            .to_string()),
+            "{}/v1/projects/{}/production-access", self.baseurl, crate::management::path_segment(& project_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -18305,8 +18305,8 @@ Arguments:
         body: &'a types::NewProductionAccess,
     ) -> Result<ResponseValue<types::ProductionAccess>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}/production-access", self.baseurl, encode_path(& project_id
-            .to_string()),
+            "{}/v1/projects/{}/production-access", self.baseurl, crate::management::path_segment(& project_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -18359,8 +18359,8 @@ Arguments:
         access_id: &'a str,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}/production-access/{}", self.baseurl, encode_path(&
-            project_id.to_string()), encode_path(& access_id.to_string()),
+            "{}/v1/projects/{}/production-access/{}", self.baseurl, crate::management::path_segment(&
+            project_id.to_string())?, crate::management::path_segment(& access_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -18408,8 +18408,8 @@ Arguments:
         project_id: &'a str,
     ) -> Result<ResponseValue<types::SyncList>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}/syncs", self.baseurl, encode_path(& project_id
-            .to_string()),
+            "{}/v1/projects/{}/syncs", self.baseurl, crate::management::path_segment(& project_id
+            .to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -18639,7 +18639,7 @@ Arguments:
         share_id: &'a str,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/shares/{}", self.baseurl, encode_path(& share_id.to_string()),
+            "{}/v1/shares/{}", self.baseurl, crate::management::path_segment(& share_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -18734,7 +18734,7 @@ Arguments:
         remove_keys: Option<bool>,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/syncs/{}", self.baseurl, encode_path(& sync_id.to_string()),
+            "{}/v1/syncs/{}", self.baseurl, crate::management::path_segment(& sync_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -18785,7 +18785,7 @@ Arguments:
         body: &'a types::SyncUpdate,
     ) -> Result<ResponseValue<types::Sync>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/syncs/{}", self.baseurl, encode_path(& sync_id.to_string()),
+            "{}/v1/syncs/{}", self.baseurl, crate::management::path_segment(& sync_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -18838,7 +18838,7 @@ Arguments:
         body: &'a types::NewImport,
     ) -> Result<ResponseValue<types::ImportResult>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/syncs/{}/import", self.baseurl, encode_path(& sync_id.to_string()),
+            "{}/v1/syncs/{}/import", self.baseurl, crate::management::path_segment(& sync_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -18887,7 +18887,7 @@ Arguments:
         sync_id: &'a str,
     ) -> Result<ResponseValue<types::Sync>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/syncs/{}/run", self.baseurl, encode_path(& sync_id.to_string()),
+            "{}/v1/syncs/{}/run", self.baseurl, crate::management::path_segment(& sync_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -19032,7 +19032,7 @@ Arguments:
         id: &'a str,
     ) -> Result<ResponseValue<types::WorkloadIdentity>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/workload-identities/{}", self.baseurl, encode_path(& id.to_string()),
+            "{}/v1/workload-identities/{}", self.baseurl, crate::management::path_segment(& id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -19082,7 +19082,7 @@ Arguments:
         id: &'a str,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/workload-identities/{}", self.baseurl, encode_path(& id.to_string()),
+            "{}/v1/workload-identities/{}", self.baseurl, crate::management::path_segment(& id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map

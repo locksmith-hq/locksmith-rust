@@ -111,10 +111,35 @@ fn generate(root: &std::path::Path, target: &Target) -> Result<String> {
         target.spec
     );
     let body = prettyplease::unparse(&file);
+    let body = match target.inner {
+        Some(_) => checked_path_segments(&body)?,
+        None => body,
+    };
     let impls = paging_impls(&body, &paged)?;
     text.push_str(&body);
     text.push_str(&impls);
     Ok(text)
+}
+
+/// Sends every path parameter through `path_segment`, which refuses `..`; progenitor's own
+/// `encode_path` lets it through and the URL parser then resolves it.
+fn checked_path_segments(code: &str) -> Result<String> {
+    let mut out = String::new();
+    let mut rest = code;
+    while let Some(at) = rest.find("encode_path(") {
+        let (before, call) = rest.split_at(at);
+        let end = call
+            .find(".to_string())")
+            .context("an unexpected encode_path call")?
+            + ".to_string())".len();
+        out.push_str(before);
+        out.push_str("crate::management::path_segment(");
+        out.push_str(&call["encode_path(".len()..end]);
+        out.push('?');
+        rest = &call[end..];
+    }
+    out.push_str(rest);
+    Ok(out.replacen("encode_path, ", "", 1))
 }
 
 /// `Paged_*` schemas are `{items: [...], next?: string}`; each gets a `Page` impl so the SDK's
