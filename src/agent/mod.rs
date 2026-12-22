@@ -2,7 +2,7 @@
 //!
 //! It exchanges an enrollment secret (or a CI/Kubernetes OIDC token and a workload policy) for a
 //! short-lived agent token, exchanges again before the token expires, and calls the gateway:
-//! grants, relay, AWS credentials and MCP upstreams.
+//! grants, relay, AWS credentials, KMS and MCP upstreams.
 //!
 //! ```no_run
 //! # async fn demo() -> locksmith_sdk::Result<()> {
@@ -31,16 +31,20 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD as BASE64;
-use chrono::{DateTime, Utc};
-use reqwest::header::{AUTHORIZATION, HeaderValue};
+use reqwest::header::AUTHORIZATION;
 use secrecy::{ExposeSecret, SecretString};
 use serde::de::DeserializeOwned;
-use tokio::sync::Mutex;
 
-use crate::management::{Auth, ResultExt, generated as cp};
-use crate::{Error, REDACTED, Sensitive, Uuid, join_url};
+use crate::http::{base_url, bearer, build_http, call};
+use crate::{Error, REDACTED, TokenSource};
+
+mod kms;
+mod relay;
+mod token;
+
+pub use kms::{Kms, KmsCiphertext, KmsDataKey, KmsMac, KmsPlaintext, KmsSignature};
+pub use relay::{RelayRequest, RelayResponse};
+use token::Tokens;
 
 #[allow(
     missing_docs,
@@ -49,7 +53,8 @@ use crate::{Error, REDACTED, Sensitive, Uuid, join_url};
     unused_imports,
     unreachable_pub,
     dead_code,
-    mismatched_lifetime_syntaxes
+    mismatched_lifetime_syntaxes,
+    rustdoc::all
 )]
 #[rustfmt::skip]
 mod generated;
@@ -58,33 +63,36 @@ mod generated;
 pub use generated::types;
 pub use generated::types::{AwsCredentials, AwsCredentialsRequest, Grant, GrantList};
 
-/// Exchange again when the token expires within this long.
+/// Exchange again when the token has less than this left.
 pub const REFRESH_MARGIN: Duration = Duration::from_secs(60);
 
-pub(crate) fn default_http() -> Result<reqwest::Client, Error> {
-    reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(15))
-        .timeout(Duration::from_secs(60))
-        .user_agent(concat!("locksmith-sdk-rust/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(Error::transport)
-}
+/// The environment variable [`Credentials::from_env`] reads.
+pub const ENROLLMENT_SECRET_ENV: &str = "LOCKSMITH_ENROLLMENT_SECRET";
+/// The control plane's URL, when the builder is not given one.
+pub const CONTROL_PLANE_URL_ENV: &str = "LOCKSMITH_CONTROL_PLANE_URL";
+/// The gateway's URL, when the builder is not given one.
+pub const GATEWAY_URL_ENV: &str = "LOCKSMITH_GATEWAY_URL";
 
-/// What the agent exchanges for its token.
-#[derive(Clone)]
+/// [`AgentClient::execute`] gives a request this long when it sets no timeout of its own, because
+/// an MCP answer may stream.
+const STREAM_TIMEOUT: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// How the agent gets its token.
+#[derive(Clone, Debug)]
 pub enum Credentials {
     /// The enrollment secret (`lse_...`) shown when the agent was created or rotated.
     /// Exchanged at `POST /v1/agent-tokens`.
     EnrollmentSecret(SecretString),
     /// A CI or Kubernetes OIDC token and the workload policy handle (`lsw_...`).
-    /// Exchanged at `POST /v1/workload-tokens`. The OIDC token is used for every exchange, so
-    /// it must outlive the agent tokens it mints; build a new client when it rotates.
+    /// Exchanged at `POST /v1/workload-tokens`.
     Workload {
         /// The workload policy handle (`lsw_...`). Not a secret.
         policy: String,
-        /// The OIDC token.
-        token: SecretString,
+        /// The OIDC token, read for every exchange. Use [`TokenSource::from_fn`] when it rotates.
+        token: TokenSource,
     },
+    /// An agent token you already have, read for every call. The client cannot renew it.
+    Token(TokenSource),
 }
 
 impl Credentials {
@@ -93,193 +101,54 @@ impl Credentials {
         Credentials::EnrollmentSecret(SecretString::from(secret.into()))
     }
 
-    /// From a workload policy and an OIDC token.
-    pub fn workload(policy: impl Into<String>, oidc_token: impl Into<String>) -> Self {
+    /// From the enrollment secret in [`ENROLLMENT_SECRET_ENV`].
+    pub fn from_env() -> Result<Self, Error> {
+        env(ENROLLMENT_SECRET_ENV)
+            .map(Self::enrollment_secret)
+            .ok_or_else(|| Error::InvalidRequest(format!("{ENROLLMENT_SECRET_ENV} is not set")))
+    }
+
+    /// From a workload policy and an OIDC token, or a [`TokenSource::from_fn`] that reads one.
+    pub fn workload(policy: impl Into<String>, oidc_token: impl Into<TokenSource>) -> Self {
         Credentials::Workload {
             policy: policy.into(),
-            token: SecretString::from(oidc_token.into()),
+            token: oidc_token.into(),
         }
     }
-}
 
-impl fmt::Debug for Credentials {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    /// From an agent token, or a [`TokenSource::from_fn`] that reads one.
+    pub fn token(token: impl Into<TokenSource>) -> Self {
+        Credentials::Token(token.into())
+    }
+
+    fn check(&self) -> Result<(), Error> {
         match self {
-            Credentials::EnrollmentSecret(_) => {
-                write!(f, "Credentials::EnrollmentSecret({REDACTED})")
+            Credentials::EnrollmentSecret(s) if s.expose_secret().is_empty() => Err(
+                Error::InvalidRequest("the enrollment secret is empty".into()),
+            ),
+            Credentials::EnrollmentSecret(_) => Ok(()),
+            Credentials::Workload { policy, .. } if policy.is_empty() => {
+                Err(Error::InvalidRequest("the workload policy is empty".into()))
             }
-            Credentials::Workload { policy, .. } => f
-                .debug_struct("Credentials::Workload")
-                .field("policy", policy)
-                .field("token", &REDACTED)
-                .finish(),
+            Credentials::Workload { token, .. } | Credentials::Token(token) => token.check(),
         }
     }
 }
 
-/// A relay call: which grant's secret, and the HTTP request to make with it.
-#[derive(Clone)]
-pub struct RelayRequest {
-    /// The grant's `secret_id`.
-    pub secret_id: Uuid,
-    /// The secret version to inject (the grant's `current_version`).
-    pub version: u64,
-    /// The HTTP method, such as `GET`.
-    pub method: String,
-    /// The upstream URL; its origin must match the secret's binding.
-    pub url: String,
-    /// Request headers, in order. Authorization, Proxy-Authorization and Cookie are refused by
-    /// the gateway, which adds the credential itself.
-    pub headers: Vec<(String, String)>,
-    /// The body. Sent as `body` when it is UTF-8, as `body_base64` otherwise.
-    pub body: Option<Vec<u8>>,
-}
-
-impl RelayRequest {
-    /// A request without headers or body.
-    pub fn new(
-        secret_id: Uuid,
-        version: u64,
-        method: impl Into<String>,
-        url: impl Into<String>,
-    ) -> Self {
-        Self {
-            secret_id,
-            version,
-            method: method.into(),
-            url: url.into(),
-            headers: Vec::new(),
-            body: None,
-        }
-    }
-
-    /// Adds a header.
-    pub fn header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
-        self.headers.push((name.into(), value.into()));
-        self
-    }
-
-    /// Sets the body (text or binary).
-    pub fn body(mut self, body: impl Into<Vec<u8>>) -> Self {
-        self.body = Some(body.into());
-        self
-    }
-
-    fn into_wire(self) -> types::RelayRequest {
-        let (body, body_base64) = match self.body {
-            None => (None, None),
-            Some(bytes) => match String::from_utf8(bytes) {
-                Ok(text) => (Some(text), None),
-                Err(e) => (None, Some(BASE64.encode(e.into_bytes()))),
-            },
-        };
-        types::RelayRequest {
-            secret_id: self.secret_id,
-            version: self.version,
-            method: self.method,
-            url: self.url,
-            headers: if self.headers.is_empty() {
-                None
-            } else {
-                Some(types::RelayRequestHeaders::Array(
-                    self.headers
-                        .into_iter()
-                        .map(|(n, v)| types::Header([n, v]))
-                        .collect(),
-                ))
-            },
-            body,
-            body_base64,
-        }
-    }
-}
-
-impl fmt::Debug for RelayRequest {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("RelayRequest")
-            .field("secret_id", &self.secret_id)
-            .field("version", &self.version)
-            .field("method", &self.method)
-            .field("url", &self.url)
-            .field(
-                "headers",
-                &self.headers.iter().map(|(n, _)| n).collect::<Vec<_>>(),
-            )
-            .field("body_len", &self.body.as_ref().map(Vec::len))
-            .finish()
-    }
-}
-
-/// The upstream's answer, as relayed (and redacted) by the gateway. Its status is data: a 404
-/// from the upstream is a successful relay.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RelayResponse {
-    /// The upstream status.
-    pub status: u16,
-    /// The upstream headers, in order.
-    pub headers: Vec<(String, String)>,
-    /// The body bytes, decoded from `body` or `body_base64`.
-    pub body: Vec<u8>,
-}
-
-impl RelayResponse {
-    /// The first header with this name (case-insensitive).
-    pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(n, _)| n.eq_ignore_ascii_case(name))
-            .map(|(_, v)| v.as_str())
-    }
-
-    /// The body as text, if it is UTF-8.
-    pub fn text(&self) -> Option<&str> {
-        std::str::from_utf8(&self.body).ok()
-    }
-
-    fn from_wire(wire: types::RelayResponse) -> Result<Self, Error> {
-        let status = u16::try_from(wire.status)
-            .map_err(|_| Error::InvalidResponse("relay status out of range".into()))?;
-        let body = match (wire.body, wire.body_base64) {
-            (Some(text), _) => text.into_bytes(),
-            (None, Some(b64)) => BASE64
-                .decode(b64)
-                .map_err(|_| Error::InvalidResponse("body_base64 is not base64".into()))?,
-            (None, None) => Vec::new(),
-        };
-        Ok(Self {
-            status,
-            headers: wire
-                .headers
-                .into_iter()
-                .map(|h| (h.0[0].clone(), h.0[1].clone()))
-                .collect(),
-            body,
-        })
-    }
-}
-
-// No Debug: it holds the token.
-struct CachedToken {
-    token: SecretString,
-    expires_at: DateTime<Utc>,
-}
-
-impl CachedToken {
-    fn fresh(&self, now: DateTime<Utc>) -> bool {
-        let margin = chrono::Duration::from_std(REFRESH_MARGIN).unwrap_or_default();
-        now + margin < self.expires_at
-    }
+fn env(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|v| !v.is_empty())
 }
 
 struct Inner {
-    credentials: Credentials,
-    control_plane: cp::Client,
+    tokens: Arc<Tokens>,
     gateway_url: String,
     http: reqwest::Client,
-    token: Mutex<Option<CachedToken>>,
 }
 
 /// The agent client. Cheap to clone; clones share the token.
+///
+/// No call is retried and no redirect is followed. A 401 from the gateway fails that call and
+/// drops the token, so the next call exchanges again.
 #[derive(Clone)]
 pub struct AgentClient {
     inner: Arc<Inner>,
@@ -288,8 +157,8 @@ pub struct AgentClient {
 impl fmt::Debug for AgentClient {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("AgentClient")
-            .field("credentials", &self.inner.credentials)
-            .field("control_plane_url", &self.inner.control_plane.baseurl)
+            .field("credentials", &self.inner.tokens.credentials)
+            .field("control_plane_url", &self.inner.tokens.control_plane_url)
             .field("gateway_url", &self.inner.gateway_url)
             .field("token", &REDACTED)
             .finish()
@@ -301,7 +170,7 @@ pub struct AgentClientBuilder {
     credentials: Credentials,
     control_plane_url: Option<String>,
     gateway_url: Option<String>,
-    http: Option<reqwest::Client>,
+    http: Option<reqwest::ClientBuilder>,
 }
 
 impl fmt::Debug for AgentClientBuilder {
@@ -315,47 +184,50 @@ impl fmt::Debug for AgentClientBuilder {
 }
 
 impl AgentClientBuilder {
-    /// The control plane's base URL, where tokens are exchanged. Required.
+    /// The control plane's base URL, where tokens are exchanged. Falls back to
+    /// [`CONTROL_PLANE_URL_ENV`]; not needed with [`Credentials::token`].
     pub fn control_plane_url(mut self, url: impl Into<String>) -> Self {
         self.control_plane_url = Some(url.into());
         self
     }
 
-    /// The gateway's base URL. Required.
+    /// The gateway's base URL. Falls back to [`GATEWAY_URL_ENV`].
     pub fn gateway_url(mut self, url: impl Into<String>) -> Self {
         self.gateway_url = Some(url.into());
         self
     }
 
-    /// Use this `reqwest::Client` (for timeouts, proxies, extra root certificates).
-    pub fn http_client(mut self, http: reqwest::Client) -> Self {
+    /// Build the HTTP client from this (for timeouts, proxies, extra root certificates). The SDK
+    /// turns redirects off, because following one would send credentials to another address.
+    pub fn http_client(mut self, http: reqwest::ClientBuilder) -> Self {
         self.http = Some(http);
         self
     }
 
     /// Builds the client. Nothing is sent until the first call.
     pub fn build(self) -> Result<AgentClient, Error> {
-        let cp_url = self
-            .control_plane_url
-            .ok_or_else(|| Error::InvalidRequest("control_plane_url is required".into()))?;
-        let gateway_url = self
-            .gateway_url
-            .ok_or_else(|| Error::InvalidRequest("gateway_url is required".into()))?;
-        let http = match self.http {
-            Some(h) => h,
-            None => default_http()?,
+        self.credentials.check()?;
+        let url = |name: &str, given: Option<String>, fallback: &str| {
+            let url = given
+                .or_else(|| env(fallback))
+                .ok_or_else(|| Error::InvalidRequest(format!("{name} is required")))?;
+            base_url(name, &url)
         };
+        let gateway_url = url("gateway_url", self.gateway_url, GATEWAY_URL_ENV)?;
+        let control_plane_url = match self.credentials {
+            Credentials::Token(_) => self.control_plane_url.unwrap_or_default(),
+            _ => url(
+                "control_plane_url",
+                self.control_plane_url,
+                CONTROL_PLANE_URL_ENV,
+            )?,
+        };
+        let http = build_http(self.http)?;
         Ok(AgentClient {
             inner: Arc::new(Inner {
-                credentials: self.credentials,
-                control_plane: cp::Client::new_with_client(
-                    cp_url.trim_end_matches('/'),
-                    http.clone(),
-                    Auth::anonymous(),
-                ),
-                gateway_url: gateway_url.trim_end_matches('/').to_string(),
+                tokens: Tokens::new(self.credentials, control_plane_url, http.clone()),
+                gateway_url,
                 http,
-                token: Mutex::new(None),
             }),
         })
     }
@@ -372,55 +244,25 @@ impl AgentClient {
         }
     }
 
-    /// A valid agent token: the cached one, or a new exchange when there is none or it expires
-    /// within [`REFRESH_MARGIN`]. Concurrent callers wait for one exchange.
+    /// A client set up by the environment alone: [`ENROLLMENT_SECRET_ENV`],
+    /// [`CONTROL_PLANE_URL_ENV`] and [`GATEWAY_URL_ENV`].
+    pub fn from_env() -> Result<Self, Error> {
+        Self::builder(Credentials::from_env()?).build()
+    }
+
+    /// A valid agent token: the cached one, or a new exchange when there is none or it has less
+    /// than [`REFRESH_MARGIN`] left. Concurrent callers share one exchange, and one that is
+    /// dropped does not cancel it for the others.
     ///
-    /// A token that is already expired when it arrives (a skewed clock, a slow answer) is
-    /// exchanged once more, and the second answer is used whatever it says: no retry loops.
-    /// One that arrives inside the margin but unexpired is used for this call.
+    /// Call it to check the credentials up front. For requests to the gateway that the SDK does not
+    /// wrap, [`execute`](Self::execute) is safer.
     pub async fn token(&self) -> Result<SecretString, Error> {
-        let mut slot = self.inner.token.lock().await;
-        if let Some(cached) = slot.as_ref()
-            && cached.fresh(Utc::now())
-        {
-            return Ok(cached.token.clone());
-        }
-        *slot = None;
-        let mut minted = self.exchange().await?;
-        if Utc::now() >= minted.expires_at {
-            minted = self.exchange().await?;
-        }
-        let token = minted.token.clone();
-        *slot = Some(minted);
-        Ok(token)
+        self.inner.tokens.current().await
     }
 
     /// Forgets the cached token, so the next call exchanges again.
-    pub async fn clear_token(&self) {
-        *self.inner.token.lock().await = None;
-    }
-
-    async fn exchange(&self) -> Result<CachedToken, Error> {
-        let cp = &self.inner.control_plane;
-        let minted = match &self.inner.credentials {
-            Credentials::EnrollmentSecret(secret) => cp
-                .create_agent_token(&cp::types::AgentTokenRequest {
-                    enrollment_secret: Sensitive::from(secret.clone()),
-                })
-                .await
-                .into_sdk()?,
-            Credentials::Workload { policy, token } => cp
-                .create_workload_token(&cp::types::WorkloadTokenRequest {
-                    policy: policy.clone(),
-                    token: Sensitive::from(token.clone()),
-                })
-                .await
-                .into_sdk()?,
-        };
-        Ok(CachedToken {
-            token: minted.access_token.into(),
-            expires_at: minted.expires_at,
-        })
+    pub fn clear_token(&self) {
+        self.inner.tokens.forget(None);
     }
 
     async fn gateway<T: DeserializeOwned>(
@@ -430,25 +272,53 @@ impl AgentClient {
         body: Option<&impl serde::Serialize>,
     ) -> Result<T, Error> {
         let token = self.token().await?;
-        let mut auth = HeaderValue::from_str(&format!("Bearer {}", token.expose_secret()))
-            .map_err(|_| Error::InvalidResponse("the agent token is not a valid header".into()))?;
-        auth.set_sensitive(true);
-        let mut request = self
+        let request = self
             .inner
             .http
-            .request(method, join_url(&self.inner.gateway_url, path))
-            .header(AUTHORIZATION, auth)
-            .header(reqwest::header::ACCEPT, "application/json");
-        if let Some(body) = body {
-            request = request.json(body);
+            .request(method, format!("{}{path}", self.inner.gateway_url));
+        let result = call(request, Some(bearer(&token)?), body, &token).await;
+        if let Err(e) = &result
+            && e.status() == Some(401)
+        {
+            self.inner.tokens.forget(Some(&token));
         }
-        let response = request.send().await.map_err(Error::transport)?;
-        let status = response.status();
-        let bytes = response.bytes().await.map_err(Error::transport)?;
-        if !status.is_success() {
-            return Err(Error::from_body(status.as_u16(), &bytes));
+        result
+    }
+
+    /// KMS operations with the keys this agent has a grant on.
+    pub fn kms(&self) -> Kms<'_> {
+        Kms { agent: self }
+    }
+
+    /// The gateway's own MCP endpoint, for an MCP client that sends its requests with
+    /// [`execute`](Self::execute).
+    pub fn mcp_url(&self) -> String {
+        format!("{}/mcp", self.inner.gateway_url)
+    }
+
+    /// Sends a request of your own to the gateway with a fresh agent token. Any origin other than
+    /// the gateway's is refused. The response comes back whatever its status, and may stream.
+    pub async fn execute(&self, mut request: reqwest::Request) -> Result<reqwest::Response, Error> {
+        let gateway = reqwest::Url::parse(&self.inner.gateway_url)
+            .map_err(|_| Error::InvalidRequest("gateway_url is not a URL".into()))?;
+        if request.url().origin() != gateway.origin() {
+            return Err(Error::InvalidRequest(
+                "refused to send the agent token to another origin than the gateway".into(),
+            ));
         }
-        serde_json::from_slice(&bytes).map_err(|e| Error::decode(&e))
+        let token = self.token().await?;
+        request.headers_mut().insert(AUTHORIZATION, bearer(&token)?);
+        request.timeout_mut().get_or_insert(STREAM_TIMEOUT);
+        let response = self
+            .inner
+            .http
+            .execute(request)
+            .await
+            .map_err(Error::transport)?;
+        if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+            self.inner.tokens.forget(Some(&token));
+        }
+        Ok(response)
     }
 
     /// The agent's grants (`GET /v1/grants`).

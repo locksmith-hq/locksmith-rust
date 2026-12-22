@@ -4,7 +4,7 @@
 //!   progenitor, signed in with a person's access token.
 //! - [`agent`]: the agent client. It exchanges an enrollment secret or a workload OIDC token for
 //!   a short-lived agent token, keeps it fresh, lists grants, relays HTTP calls through the
-//!   gateway and gets AWS credentials. It never holds a stored secret value.
+//!   gateway, gets AWS credentials and uses KMS keys. It never holds a stored secret value.
 //!
 //! Tokens and secrets are held in [`secrecy::SecretString`] or [`Sensitive`], and every SDK type
 //! that holds one prints `[REDACTED]` in its `Debug` form. Errors never carry them.
@@ -14,23 +14,22 @@
 
 pub mod agent;
 mod error;
+mod http;
 pub mod management;
 mod sensitive;
+mod token_source;
 
 pub use error::Error;
-pub use secrecy::{ExposeSecret, SecretString};
+pub use http::DEFAULT_TIMEOUT;
+pub use secrecy::{ExposeSecret, SecretSlice, SecretString};
 pub use sensitive::Sensitive;
+pub use token_source::TokenSource;
 pub use uuid::Uuid;
 
 /// The `Result` type of this crate.
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 pub(crate) const REDACTED: &str = "[REDACTED]";
-
-/// Joins a base URL and an absolute API path without doubling the slash.
-pub(crate) fn join_url(base: &str, path: &str) -> String {
-    format!("{}{}", base.trim_end_matches('/'), path)
-}
 
 /// Compiles the README's examples.
 #[cfg(doctest)]
