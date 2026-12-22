@@ -61,7 +61,7 @@ pub mod types {
         pub can_manage: bool,
         ///Also writes new versions; otherwise they see it and their agents use it.
         pub can_write: bool,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         ///Public id of the user who gave it.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub created_by: ::std::option::Option<::std::string::String>,
@@ -70,7 +70,7 @@ pub mod types {
         pub environment_id: ::std::option::Option<::std::string::String>,
         ///When it ends by itself; unset until removed.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub expires_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub expires_at: ::std::option::Option<::jiff::Timestamp>,
         ///The group it was given to (Team; unset for a member).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub group_id: ::std::option::Option<::std::string::String>,
@@ -100,7 +100,7 @@ pub mod types {
         /**A new end (RFC 3339, in the future), or `null` to keep it until removed. Omit to leave
 it as it is.*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub expires_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub expires_at: ::std::option::Option<::jiff::Timestamp>,
     }
     ///`AccessPreview`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -137,7 +137,7 @@ out to see only which exceptions change nothing today.*/
         /**`user:<id>` when the user did it, `service:<code>` when the server did (a reset by whoever runs the install).
 A user is named by public id.*/
         pub actor: ::std::string::String,
-        pub at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub at: ::jiff::Timestamp,
         ///Identifier-typed attributes only: the issuer's host, the sign-in method, a reason code.
         pub attrs: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
         ///This event's SHA-256 chain digest, lowercase hex.
@@ -220,25 +220,23 @@ A user is named by public id.*/
     ///A registered agent. Never carries its enrollment secret or the secret's hash.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct Agent {
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         pub description: ::std::string::String,
         ///The agent's absolute end: at or after it no token is minted and nothing renews it. `null`: none.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub expires_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub expires_at: ::std::option::Option<::jiff::Timestamp>,
         pub id: ::std::string::String,
         pub kind: AgentKind,
         ///The last gateway heartbeat for the agent (at most a minute old); `null` before its first use.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub last_used_at: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
+        pub last_used_at: ::std::option::Option<::jiff::Timestamp>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub limits: ::std::option::Option<AgentLimits>,
         pub name: ::std::string::String,
         ///The user a `user` agent acts for; `null` for the other kinds.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub owner_user_id: ::std::option::Option<::std::string::String>,
-        pub updated_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub updated_at: ::jiff::Timestamp,
     }
     ///One action of an agent that waits, or waited, for a person's yes.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -247,18 +245,18 @@ A user is named by public id.*/
         pub agent_name: ::std::string::String,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub approve_scope: ::std::option::Option<ApproveScope>,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub decided_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub decided_at: ::std::option::Option<::jiff::Timestamp>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub decided_by: ::std::option::Option<::std::string::String>,
         pub decision_note: ::std::string::String,
         ///An open approval closes unanswered then.
-        pub expires_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub expires_at: ::jiff::Timestamp,
         pub id: ::std::string::String,
         ///An approval lets calls through until then; one call is used once (`spent_at`).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub pass_until: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub pass_until: ::std::option::Option<::jiff::Timestamp>,
         pub preview: CallPreview,
         ///The person of a user's agent, who is told the answer; none for an agent identity.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -272,7 +270,7 @@ A user is named by public id.*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub session_id: ::std::option::Option<::std::string::String>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub spent_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub spent_at: ::std::option::Option<::jiff::Timestamp>,
         pub state: ApprovalState,
     }
     /**An agent's block. While `blocked`, the gateway refuses its every request (its tokens already
@@ -283,7 +281,7 @@ it is not blocked.*/
     pub struct AgentBlock {
         pub blocked: bool,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub until: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub until: ::std::option::Option<::jiff::Timestamp>,
     }
     ///How an agent signs in.
     #[derive(
@@ -357,9 +355,9 @@ only; never the value.*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct AgentGrant {
         pub agent_id: ::std::string::String,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub expires_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub expires_at: ::std::option::Option<::jiff::Timestamp>,
         pub id: ::std::string::String,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub limits: ::std::option::Option<AgentLimits>,
@@ -495,7 +493,7 @@ later included.*/
         ///Not expired.
         pub active: bool,
         pub agent_id: ::std::string::String,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         ///Public id of the user who gave it.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub created_by: ::std::option::Option<::std::string::String>,
@@ -503,7 +501,7 @@ later included.*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub environment_id: ::std::option::Option<::std::string::String>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub expires_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub expires_at: ::std::option::Option<::jiff::Timestamp>,
         pub id: ::std::string::String,
         ///Restricted secrets are included (the giver managed the project); otherwise they are left out.
         pub includes_restricted: bool,
@@ -531,17 +529,17 @@ in the last day.*/
         pub credential_kind: ::std::option::Option<::std::string::String>,
         ///When it was revoked, or when its token expired; `null` while live.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub ended_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub ended_at: ::std::option::Option<::jiff::Timestamp>,
         ///When the session's newest token expires; a refresh moves it on.
-        pub expires_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub expires_at: ::jiff::Timestamp,
         ///The session's public id (`se_` and 14 characters).
         pub id: ::std::string::String,
         /**The caller's address on the last call. `null` unless the reader is a workspace owner or
 admin.*/
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub ip: ::std::option::Option<::std::string::String>,
-        pub last_seen_at: ::chrono::DateTime<::chrono::offset::Utc>,
-        pub started_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub last_seen_at: ::jiff::Timestamp,
+        pub started_at: ::jiff::Timestamp,
         pub state: SessionState,
         ///What it used so far, in the order first used: at most 16. The session's actions are its audit events.
         pub used: ::std::vec::Vec<SessionUsed>,
@@ -581,7 +579,7 @@ credential for the gateway only.*/
     pub struct AgentToken {
         ///JWT signed with ML-DSA-44 + Ed25519 (`ML-DSA-44-Ed25519`); claims `sub` (agent id), `org`, `aud` (`gateway`), `iat`, `exp`.
         pub access_token: crate::Sensitive,
-        pub expires_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub expires_at: ::jiff::Timestamp,
         ///Seconds until expiry (900).
         pub expires_in: i64,
         ///Always `Bearer`.
@@ -662,7 +660,7 @@ credential for the gateway only.*/
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub link_url: ::std::option::Option<::std::string::String>,
         ///When it was published.
-        pub publish_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub publish_at: ::jiff::Timestamp,
         pub title: ::std::string::String,
     }
     ///The announcements the user sees now, newest first.
@@ -672,14 +670,14 @@ credential for the gateway only.*/
         pub items: ::std::vec::Vec<Announcement>,
         ///When the user last opened the list; null if never.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub seen_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub seen_at: ::std::option::Option<::jiff::Timestamp>,
         ///How many of `items` were published after `seen_at`.
         pub unread_count: i64,
     }
     ///When the user last opened the list.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct AnnouncementsSeen {
-        pub seen_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub seen_at: ::jiff::Timestamp,
     }
     ///`ApprovalState`
     #[derive(
@@ -879,7 +877,7 @@ credential for the gateway only.*/
     ///The newest signed checkpoint of the org's chain.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct AuditCheckpoint {
-        pub at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub at: ::jiff::Timestamp,
         ///The chain digest at `seq`, lowercase hex.
         pub digest: ::std::string::String,
         ///Signing key name and version, e.g. `audit-checkpoint:1`.
@@ -909,7 +907,7 @@ ML-DSA-65 (3373 bytes) for a post-quantum key.*/
         /**`agent:<id>`, `user:<id>` or `service:<code>`. A user is named by public id, as is every id of a kind the API
 names by public id (an id of a row that is gone, or no longer visible, reads `unknown`).*/
         pub actor: ::std::string::String,
-        pub at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub at: ::jiff::Timestamp,
         ///Identifier-typed attributes (ids, hosts, codes, integers) only.
         pub attrs: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
         /**The area of the console the event belongs to: `secrets`, `gateway` or `workspace` (the
@@ -978,13 +976,13 @@ signed within the page. The lines name rows by the ledger's own ids, which the d
         pub checkpoints: i64,
         ///Events and checkpoints the run walked.
         pub events: i64,
-        pub finished_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub finished_at: ::jiff::Timestamp,
         ///The run's public id (`avr_` and 14 characters).
         pub id: ::std::string::String,
         ///`db` or `dir`.
         pub mode: ::std::string::String,
         pub ok: bool,
-        pub started_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub started_at: ::jiff::Timestamp,
         ///Set when the chain ends before the latest checkpoint.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub truncated_at: ::std::option::Option<i64>,
@@ -997,7 +995,7 @@ signed within the page. The lines name rows by the ledger's own ids, which the d
         ///Its certificate (PEM).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub certificate_pem: ::std::option::Option<::std::string::String>,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub crl_url: ::std::option::Option<::std::string::String>,
         ///The DNS names it may never issue for.
@@ -1010,9 +1008,9 @@ signed within the page. The lines name rows by the ledger's own ids, which the d
         pub kind: ::std::string::String,
         pub name: ::std::string::String,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub not_after: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub not_after: ::std::option::Option<::jiff::Timestamp>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub not_before: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub not_before: ::std::option::Option<::jiff::Timestamp>,
         ///The authority that signed it (an intermediate).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub parent_id: ::std::option::Option<::std::string::String>,
@@ -1030,7 +1028,7 @@ signed within the page. The lines name rows by the ledger's own ids, which the d
         pub revocation_reason: ::std::option::Option<::std::string::String>,
         ///For a turned-off intermediate: when it went on its parent's revocation list, and why.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub revoked_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub revoked_at: ::std::option::Option<::jiff::Timestamp>,
         ///`pending` (an external authority waiting for its certificate), `active` or `disabled`.
         pub status: ::std::string::String,
         ///Its distinguished name, as in its certificate (or its request, while pending).
@@ -1680,12 +1678,12 @@ issuer (RFC 9207).*/
         ///The app, as it registered itself; may be empty.
         pub client_name: ::std::string::String,
         pub connection_id: ::std::string::String,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub decided_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub decided_at: ::std::option::Option<::jiff::Timestamp>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub decided_by: ::std::option::Option<::std::string::String>,
-        pub expires_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub expires_at: ::jiff::Timestamp,
         ///The approval (`hap_...` in the API).
         pub id: ::std::string::String,
         ///The arguments' names and short values, credentials masked. Never the full arguments.
@@ -2071,13 +2069,13 @@ issuer (RFC 9207).*/
         /**When the gateway last signed in with its current settings. Unset for a connection saved before connections
 were checked.*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub checked_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub checked_at: ::std::option::Option<::jiff::Timestamp>,
         ///The provider's settings (not secret).
         pub config: ::std::collections::HashMap<
             ::std::string::String,
             ::std::string::String,
         >,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         ///Sign-in fields: secrets by id, plain values for fields that are not secret.
         pub credentials: ::std::collections::HashMap<
             ::std::string::String,
@@ -2094,7 +2092,7 @@ or remove the connection.*/
         pub status: ::std::string::String,
         ///When the status was last learned.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub status_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub status_at: ::std::option::Option<::jiff::Timestamp>,
         ///What to fix, in words, when it is failing.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub status_message: ::std::option::Option<::std::string::String>,
@@ -2103,7 +2101,7 @@ or remove the connection.*/
         pub status_reason: ::std::option::Option<::std::string::String>,
         ///How many syncs use it, in every project it is shared with.
         pub syncs: i64,
-        pub updated_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub updated_at: ::jiff::Timestamp,
     }
     ///`ConnectionList`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -2174,7 +2172,7 @@ connection's oldest sync.*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct ConsentCurrent {
         pub connection_id: ::std::string::String,
-        pub expires_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub expires_at: ::jiff::Timestamp,
         pub levels: ::std::collections::HashMap<
             ::std::string::String,
             ::std::string::String,
@@ -2343,7 +2341,7 @@ true while the org's newest email delivery ended `failed` (N1 decision 7).*/
     pub struct Entitlements {
         ///When the plan ends; after it the workspace is on Free.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub ends_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub ends_at: ::std::option::Option<::jiff::Timestamp>,
         ///The paid features the plan includes, by key.
         pub features: ::std::vec::Vec<::std::string::String>,
         pub limits: Limits,
@@ -2358,7 +2356,7 @@ true while the org's newest email delivery ended `failed` (N1 decision 7).*/
     pub struct EntitlementsResponse {
         ///When the plan ends; after it the workspace is on Free.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub ends_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub ends_at: ::std::option::Option<::jiff::Timestamp>,
         ///The paid features the plan includes, by key.
         pub features: ::std::vec::Vec<::std::string::String>,
         pub limits: Limits,
@@ -2372,7 +2370,7 @@ true while the org's newest email delivery ended `failed` (N1 decision 7).*/
     ///`Environment`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct Environment {
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         pub description: ::std::string::String,
         pub id: ::std::string::String,
         pub name: ::std::string::String,
@@ -2382,7 +2380,7 @@ true while the org's newest email delivery ended `failed` (N1 decision 7).*/
         /**Restricted: only the workspace's owners and admins, the project's admins and those
 granted it reach its secrets (PK-3).*/
         pub restricted: bool,
-        pub updated_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub updated_at: ::jiff::Timestamp,
     }
     ///`PATCH` body of an environment: name, description and the production tag.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
@@ -2419,7 +2417,7 @@ or could not be evaluated).*/
     ///`GatewayBinding`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct GatewayBinding {
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         pub id: ::std::string::String,
         pub kind: GatewayBindingKind,
         pub name: ::std::string::String,
@@ -2429,7 +2427,7 @@ or could not be evaluated).*/
         pub source: BindingSource,
         ///The kind's fields. A template holds the `{secret}` placeholder, never a secret.
         pub spec: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
-        pub updated_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub updated_at: ::jiff::Timestamp,
     }
     ///`GatewayBindingKind`
     #[derive(
@@ -2762,7 +2760,7 @@ only), or every secret of every environment of a project (neither).*/
     pub struct Hold {
         ///Who owns the hold and why: `admin.agents`, `billing.suspension`, `security.quarantine`.
         pub key: ::std::string::String,
-        pub placed_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub placed_at: ::jiff::Timestamp,
         ///`user`, `agent` or `service`: who placed it.
         pub placed_by: ::std::string::String,
         ///Why, for the workspace's people.
@@ -3096,15 +3094,13 @@ only), or every secret of every environment of a project (neither).*/
     ///An app a person authorized on the hub MCP. Never carries a token.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct HubConnectionView {
-        pub authorized_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub authorized_at: ::jiff::Timestamp,
         ///As the app registered itself; may be empty.
         pub client_name: ::std::string::String,
-        pub expires_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub expires_at: ::jiff::Timestamp,
         pub id: ::std::string::String,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub last_used_at: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
+        pub last_used_at: ::std::option::Option<::jiff::Timestamp>,
         pub levels: ::std::collections::HashMap<
             ::std::string::String,
             ::std::string::String,
@@ -3135,7 +3131,7 @@ only), or every secret of every environment of a project (neither).*/
     pub struct InstallUpdate {
         ///When the release list was last read; null before the first read (a few minutes after start).
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub checked_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub checked_at: ::std::option::Option<::jiff::Timestamp>,
         ///`false` when this install does not check: the hosted service, or `LOCKSMITH_UPDATE_CHECK=0`.
         pub checking: bool,
         ///The version this server runs.
@@ -3143,7 +3139,7 @@ only), or every secret of every environment of a project (neither).*/
         /**When the last read of the release list failed (no way out to the internet, an error from GitHub); null when
 the last read worked or none was tried yet. `latest` and `checked_at` still say what the last good read found.*/
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub failed_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub failed_at: ::std::option::Option<::jiff::Timestamp>,
         /**The newest release newer than `current`, without the leading `v`; null when there is none or nothing was
 read yet.*/
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
@@ -3161,12 +3157,10 @@ read yet.*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct Invite {
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub accepted_at: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub accepted_at: ::std::option::Option<::jiff::Timestamp>,
+        pub created_at: ::jiff::Timestamp,
         pub email: ::std::string::String,
-        pub expires_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub expires_at: ::jiff::Timestamp,
         ///The groups (public ids) the user joins when they accept; a group deleted since is left out.
         pub groups: ::std::vec::Vec<::std::string::String>,
         ///The invite's public id (`inv_` and 14 characters).
@@ -3177,7 +3171,7 @@ read yet.*/
         ///The project roles the user gets when they accept; a project deleted since is left out.
         pub projects: ::std::vec::Vec<InviteProject>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub revoked_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub revoked_at: ::std::option::Option<::jiff::Timestamp>,
         pub role: OrgRole,
     }
     ///A user an invite search found.
@@ -3279,15 +3273,15 @@ pass it on themselves.*/
         pub chain_pem: ::std::string::String,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub common_name: ::std::option::Option<::std::string::String>,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         ///SHA-256 of the certificate, lower-case hex.
         pub fingerprint: ::std::string::String,
         pub id: ::std::string::String,
         ///The certificate's key: `ml-dsa-65`, `ecdsa-p256`, `rsa-3072`, ...
         pub key_type: ::std::string::String,
         pub names: CertificateNames,
-        pub not_after: ::chrono::DateTime<::chrono::offset::Utc>,
-        pub not_before: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub not_after: ::jiff::Timestamp,
+        pub not_before: ::jiff::Timestamp,
         ///Whether its key is post-quantum.
         pub post_quantum: bool,
         ///`server`, `client` or `server_client`.
@@ -3295,7 +3289,7 @@ pass it on themselves.*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub revocation_reason: ::std::option::Option<::std::string::String>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub revoked_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub revoked_at: ::std::option::Option<::jiff::Timestamp>,
         ///Lower-case hex.
         pub serial: ::std::string::String,
         ///`active`, `expired` or `revoked`.
@@ -3506,9 +3500,9 @@ from.*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct KmsGrant {
         pub agent_id: ::std::string::String,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub expires_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub expires_at: ::std::option::Option<::jiff::Timestamp>,
         pub id: ::std::string::String,
         pub key_id: ::std::string::String,
         /**Operations from the key's list (`encrypt`, `decrypt`, `generate_data_key`, `re_encrypt`, `sign`, `verify`,
@@ -3528,28 +3522,24 @@ from.*/
         pub clear_expiry: ::std::option::Option<bool>,
         ///A new expiry. Leave out to keep it; `clear_expiry` removes it.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub expires_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub expires_at: ::std::option::Option<::jiff::Timestamp>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub operations: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     }
     ///A key: what it does and where its versions stand. Never any key material.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct KmsKey {
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         ///When a key pending deletion is gone for good; it can be taken back until then.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub deletion_at: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
+        pub deletion_at: ::std::option::Option<::jiff::Timestamp>,
         pub description: ::std::string::String,
         pub id: ::std::string::String,
         ///Versions below this are retired: their tokens are refused.
         pub min_version: i32,
         pub name: ::std::string::String,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub next_rotation_at: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
+        pub next_rotation_at: ::std::option::Option<::jiff::Timestamp>,
         ///The operations this spec supports; a grant gives an agent some of them.
         pub operations: ::std::vec::Vec<::std::string::String>,
         ///The version that encrypts, signs and MACs. Starts at 1.
@@ -3562,7 +3552,7 @@ from.*/
         pub spec: ::std::string::String,
         ///`enabled`, `disabled` or `pending_deletion`.
         pub state: ::std::string::String,
-        pub updated_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub updated_at: ::jiff::Timestamp,
         ///`encrypt_decrypt`, `mac` or `sign_verify`.
         pub usage: ::std::string::String,
     }
@@ -3601,7 +3591,7 @@ retired version stay unreadable.*/
     ///One version of a key. Never the version's material.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct KmsKeyVersion {
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         ///An asymmetric version has a public key (`GET .../public-key`).
         pub has_public_key: bool,
         ///Below the key's `min_version`.
@@ -3939,15 +3929,15 @@ issuer gives a company's provider.*/
         pub client_id: ::std::string::String,
         ///Display name from registration; may be empty.
         pub client_name: ::std::string::String,
-        pub first_seen_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub first_seen_at: ::jiff::Timestamp,
         pub id: ::std::string::String,
-        pub last_seen_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub last_seen_at: ::jiff::Timestamp,
         pub layer: McpLayer,
         ///The signed-in person (hub) or the agent id (agent layer).
         pub principal: ::std::string::String,
         ///Set when the client was revoked; absent while active.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub revoked_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub revoked_at: ::std::option::Option<::jiff::Timestamp>,
     }
     /**A server's defaults: what user agents and agent identities get on a tool no exception covers. `Defaults::default()`
 hides everything: no access until an admin opens it.*/
@@ -4136,9 +4126,7 @@ hides everything: no access until an admin opens it.*/
         pub items: ::std::vec::Vec<McpRegistryServer>,
         ///When the mirror last read the registry; `null` before its first run or when it is off.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub mirrored_at: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
+        pub mirrored_at: ::std::option::Option<::jiff::Timestamp>,
     }
     ///One server from the MCP Registry. Its text is the registry's, shown as text.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -4173,12 +4161,12 @@ hides everything: no access until an admin opens it.*/
     ///`McpRule`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct McpRule {
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub created_by: ::std::option::Option<::std::string::String>,
         pub effect: RuleEffect,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub expires_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub expires_at: ::std::option::Option<::jiff::Timestamp>,
         /**A deny that wins over every other rule. A deny that is not one is an exception like any other: a more specific
 allow carves tools out of it.*/
         pub guardrail: bool,
@@ -4213,8 +4201,8 @@ allow carves tools out of it.*/
         /**When the gateway last checked it (Connect, Check now, the daily re-check, an agent listing its tools, or
 agents' calls that worked again or kept failing).*/
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub checked_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub checked_at: ::std::option::Option<::jiff::Timestamp>,
+        pub created_at: ::jiff::Timestamp,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub created_by: ::std::option::Option<::std::string::String>,
         /**The credential's settings (`secret_id`, `secret_version`, `header`, `template`) are left out: the caller is
@@ -4225,9 +4213,7 @@ neither an owner, an admin nor one of the server's stewards, so they only see wh
 at least a minute, at least half the calls). `null` while it works; a failed Check now alone never sets it.
 Owners and admins are told at that time.*/
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub disconnected_at: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
+        pub disconnected_at: ::std::option::Option<::jiff::Timestamp>,
         pub display_name: ::std::string::String,
         pub enabled: bool,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
@@ -4255,7 +4241,7 @@ nothing until a person sets another.*/
         ///Holds `{secret}` once; never the secret.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub template: ::std::option::Option<::std::string::String>,
-        pub updated_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub updated_at: ::jiff::Timestamp,
         pub url: ::std::string::String,
         pub user_input: UserInput,
     }
@@ -4386,7 +4372,7 @@ nothing until a person sets another.*/
     pub struct McpTool {
         ///When the server last changed the tool's description: its review was cleared then.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub changed_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub changed_at: ::std::option::Option<::jiff::Timestamp>,
         /**The tool's description as the server last gave it (at most 2000 characters), refreshed each time the gateway
 lists the tools. The server's own words: untrusted, shown as plain text. `null` when it gave none, or before
 the gateway first sent it.*/
@@ -4394,8 +4380,8 @@ the gateway first sent it.*/
         pub description: ::std::option::Option<::std::string::String>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub destructive_hint: ::std::option::Option<bool>,
-        pub first_seen: ::chrono::DateTime<::chrono::offset::Utc>,
-        pub last_seen: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub first_seen: ::jiff::Timestamp,
+        pub last_seen: ::jiff::Timestamp,
         pub name: ::std::string::String,
         /**What the description said before the server changed it (see `changed_at`), so a review can show the old text
 next to the new. Further changes before anyone reviews it keep this text, so it stays the last text a review
@@ -4407,9 +4393,7 @@ never changed, or when the gateway had not sent the text before the change.*/
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub read_only_hint: ::std::option::Option<bool>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub reviewed_at: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
+        pub reviewed_at: ::std::option::Option<::jiff::Timestamp>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub reviewed_by: ::std::option::Option<::std::string::String>,
         pub risk: ToolRisk,
@@ -4513,7 +4497,7 @@ never changed, or when the gateway had not sent the text before the change.*/
         ///The user's picture as an image data URL (PNG, JPEG or WebP); null when they have none.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub avatar: ::std::option::Option<::std::string::String>,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         /**The name the user chose; null until they set one (a console then shows the name in their
 token, else the email).*/
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
@@ -4555,13 +4539,11 @@ refused, and they cannot connect a new one, until `agents_blocked_until`.*/
         /**When the block on their agents ends; `null` when it lasts until someone unblocks them, and
 when they are not blocked.*/
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub agents_blocked_until: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
+        pub agents_blocked_until: ::std::option::Option<::jiff::Timestamp>,
         ///The user's picture as an image data URL (PNG, JPEG or WebP); null when they have none.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub avatar: ::std::option::Option<::std::string::String>,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         ///The name the user chose on their settings page; null until they set one.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub display_name: ::std::option::Option<::std::string::String>,
@@ -4583,13 +4565,11 @@ refused, and they cannot connect a new one, until `agents_blocked_until`.*/
         /**When the block on their agents ends; `null` when it lasts until someone unblocks them, and
 when they are not blocked.*/
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub agents_blocked_until: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
+        pub agents_blocked_until: ::std::option::Option<::jiff::Timestamp>,
         ///The user's picture as an image data URL (PNG, JPEG or WebP); null when they have none.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub avatar: ::std::option::Option<::std::string::String>,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         ///The name the user chose on their settings page; null until they set one.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub display_name: ::std::option::Option<::std::string::String>,
@@ -4632,7 +4612,7 @@ when they are not blocked.*/
         pub environment_id: ::std::option::Option<::std::string::String>,
         ///Optional end (RFC 3339, in the future). Omit to keep it until removed.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub expires_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub expires_at: ::std::option::Option<::jiff::Timestamp>,
         pub project_id: ::std::string::String,
         ///Why, for the record (at most 256 characters).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -4655,7 +4635,7 @@ at most 20. A token is minted only for a caller inside one of them. Kept when th
         pub description: ::std::option::Option<::std::string::String>,
         ///Optional absolute end, in the future. After it the agent can never get a token again.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub expires_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub expires_at: ::std::option::Option<::jiff::Timestamp>,
         pub name: ::std::string::String,
     }
     /**A block: a `duration`, or an `until` time of your own (in the future, at most a year away).
@@ -4667,7 +4647,7 @@ Exactly one of the two.*/
         pub duration: ::std::option::Option<BlockDuration>,
         ///RFC 3339, with an offset.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub until: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub until: ::std::option::Option<::jiff::Timestamp>,
     }
     ///`NewAgentGrant`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -4676,7 +4656,7 @@ Exactly one of the two.*/
         /**Optional expiry (RFC 3339, in the future). Omitted: none for a person's agent; six months
 for an agent identity while the workspace's `agent_identity_grants_expire` policy is on (GP-7).*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub expires_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub expires_at: ::std::option::Option<::jiff::Timestamp>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub mode: ::std::option::Option<GrantMode>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -4907,7 +4887,7 @@ creates it, and only that account can install it.*/
         /**Optional end (RFC 3339, in the future). Omit to keep it until removed; an agent identity's grant then lasts
 six months while `agent_identity_grants_expire` is on.*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub expires_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub expires_at: ::std::option::Option<::jiff::Timestamp>,
         ///Why, for the record (at most 256 characters).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub reason: ::std::option::Option<::std::string::String>,
@@ -5027,7 +5007,7 @@ otherwise a non-empty list is refused.*/
     pub struct NewKmsGrant {
         pub agent_id: ::std::string::String,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub expires_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub expires_at: ::std::option::Option<::jiff::Timestamp>,
         pub operations: ::std::vec::Vec<::std::string::String>,
     }
     ///`NewKmsKey`
@@ -5053,7 +5033,7 @@ workspace's default (`GET /v1/kms/defaults`).*/
     pub struct NewMcpRuleBody {
         pub effect: RuleEffect,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub expires_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub expires_at: ::std::option::Option<::jiff::Timestamp>,
         /**For a `deny` only, and `true` when left out: the deny wins over every other rule. `false` makes it an exception
 like any other, so a more specific allow can carve a tool out of it; only owners, admins and the server's
 stewards write such a deny.*/
@@ -5188,7 +5168,7 @@ must be present.*/
     pub struct NewProductionAccess {
         ///Optional end (RFC 3339, in the future). Omit to keep it until removed.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub expires_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub expires_at: ::std::option::Option<::jiff::Timestamp>,
         ///Why, for the record (at most 256 characters).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub reason: ::std::option::Option<::std::string::String>,
@@ -5399,7 +5379,7 @@ presented at `/v1/oauth/token`).*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct Notification {
         pub body: ::std::string::String,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         pub id: ::std::string::String,
         pub kind: Kind,
         pub level: Level,
@@ -5407,7 +5387,7 @@ presented at `/v1/oauth/token`).*/
         ///The product area it belongs to, for the console's icon.
         pub product: ::std::string::String,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub read_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub read_at: ::std::option::Option<::jiff::Timestamp>,
         ///One line and a sentence, written from the payload when read (the same words as the email).
         pub title: ::std::string::String,
     }
@@ -5481,7 +5461,7 @@ token), `seal`, `store`...*/
 browser on to the provider only with it, and takes it only from the console's origin, so a start link sent to
 someone else goes nowhere. Never put it in a URL.*/
         pub binding: crate::Sensitive,
-        pub expires_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub expires_at: ::jiff::Timestamp,
         pub id: ::std::string::String,
         ///The gateway's `/oauth/start` for this sign-in. Opened once, within two minutes.
         pub start_url: crate::Sensitive,
@@ -5567,7 +5547,7 @@ authorization grants are accepted.*/
         pub ciphertext: crate::Sensitive,
         ///Null when the link has no expiration.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub expires_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub expires_at: ::std::option::Option<::jiff::Timestamp>,
         pub label: ::std::string::String,
         ///What the envelope is bound to (opaque sealing data: base64url of 16 bytes each), and its version.
         pub org_ref: ::std::string::String,
@@ -5580,14 +5560,14 @@ authorization grants are accepted.*/
     ///`Org`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct Org {
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         ///The org's public id (`org_` and 14 characters).
         pub id: ::std::string::String,
         pub name: ::std::string::String,
         pub region: ::std::string::String,
         ///Opaque sealing data (the org's internal id, base64url): what a share link's value is bound to.
         pub seal_ref: ::std::string::String,
-        pub updated_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub updated_at: ::jiff::Timestamp,
     }
     ///The workspace's icon (its logo), or null when it has none.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -5675,18 +5655,18 @@ authorization grants are accepted.*/
         pub agent_name: ::std::string::String,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub approve_scope: ::std::option::Option<ApproveScope>,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub decided_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub decided_at: ::std::option::Option<::jiff::Timestamp>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub decided_by: ::std::option::Option<::std::string::String>,
         pub decision_note: ::std::string::String,
         ///An open approval closes unanswered then.
-        pub expires_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub expires_at: ::jiff::Timestamp,
         pub id: ::std::string::String,
         ///An approval lets calls through until then; one call is used once (`spent_at`).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub pass_until: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub pass_until: ::std::option::Option<::jiff::Timestamp>,
         pub preview: CallPreview,
         ///The person of a user's agent, who is told the answer; none for an agent identity.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -5700,7 +5680,7 @@ authorization grants are accepted.*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub session_id: ::std::option::Option<::std::string::String>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub spent_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub spent_at: ::std::option::Option<::jiff::Timestamp>,
         pub state: ApprovalState,
     }
     ///One page of a list. `next` is absent on the last page.
@@ -5715,9 +5695,9 @@ only; never the value.*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct PagedAgentGrantItemsItem {
         pub agent_id: ::std::string::String,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub expires_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub expires_at: ::std::option::Option<::jiff::Timestamp>,
         pub id: ::std::string::String,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub limits: ::std::option::Option<AgentLimits>,
@@ -5730,25 +5710,23 @@ only; never the value.*/
     ///A registered agent. Never carries its enrollment secret or the secret's hash.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct PagedAgentItemsItem {
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         pub description: ::std::string::String,
         ///The agent's absolute end: at or after it no token is minted and nothing renews it. `null`: none.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub expires_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub expires_at: ::std::option::Option<::jiff::Timestamp>,
         pub id: ::std::string::String,
         pub kind: AgentKind,
         ///The last gateway heartbeat for the agent (at most a minute old); `null` before its first use.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub last_used_at: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
+        pub last_used_at: ::std::option::Option<::jiff::Timestamp>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub limits: ::std::option::Option<AgentLimits>,
         pub name: ::std::string::String,
         ///The user a `user` agent acts for; `null` for the other kinds.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub owner_user_id: ::std::option::Option<::std::string::String>,
-        pub updated_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub updated_at: ::jiff::Timestamp,
     }
     ///One page of a list. `next` is absent on the last page.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -5760,7 +5738,7 @@ only; never the value.*/
     ///`PagedEnvironmentItemsItem`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct PagedEnvironmentItemsItem {
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         pub description: ::std::string::String,
         pub id: ::std::string::String,
         pub name: ::std::string::String,
@@ -5770,7 +5748,7 @@ only; never the value.*/
         /**Restricted: only the workspace's owners and admins, the project's admins and those
 granted it reach its secrets (PK-3).*/
         pub restricted: bool,
-        pub updated_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub updated_at: ::jiff::Timestamp,
     }
     ///One page of a list. `next` is absent on the last page.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -5783,12 +5761,10 @@ granted it reach its secrets (PK-3).*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct PagedInviteItemsItem {
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub accepted_at: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub accepted_at: ::std::option::Option<::jiff::Timestamp>,
+        pub created_at: ::jiff::Timestamp,
         pub email: ::std::string::String,
-        pub expires_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub expires_at: ::jiff::Timestamp,
         ///The groups (public ids) the user joins when they accept; a group deleted since is left out.
         pub groups: ::std::vec::Vec<::std::string::String>,
         ///The invite's public id (`inv_` and 14 characters).
@@ -5799,7 +5775,7 @@ granted it reach its secrets (PK-3).*/
         ///The project roles the user gets when they accept; a project deleted since is left out.
         pub projects: ::std::vec::Vec<InviteProject>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub revoked_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub revoked_at: ::std::option::Option<::jiff::Timestamp>,
         pub role: OrgRole,
     }
     ///One page of a list. `next` is absent on the last page.
@@ -5816,15 +5792,15 @@ granted it reach its secrets (PK-3).*/
         pub client_id: ::std::string::String,
         ///Display name from registration; may be empty.
         pub client_name: ::std::string::String,
-        pub first_seen_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub first_seen_at: ::jiff::Timestamp,
         pub id: ::std::string::String,
-        pub last_seen_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub last_seen_at: ::jiff::Timestamp,
         pub layer: McpLayer,
         ///The signed-in person (hub) or the agent id (agent layer).
         pub principal: ::std::string::String,
         ///Set when the client was revoked; absent while active.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub revoked_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub revoked_at: ::std::option::Option<::jiff::Timestamp>,
     }
     ///One page of a list. `next` is absent on the last page.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -5842,13 +5818,11 @@ refused, and they cannot connect a new one, until `agents_blocked_until`.*/
         /**When the block on their agents ends; `null` when it lasts until someone unblocks them, and
 when they are not blocked.*/
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub agents_blocked_until: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
+        pub agents_blocked_until: ::std::option::Option<::jiff::Timestamp>,
         ///The user's picture as an image data URL (PNG, JPEG or WebP); null when they have none.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub avatar: ::std::option::Option<::std::string::String>,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         ///The name the user chose on their settings page; null until they set one.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub display_name: ::std::option::Option<::std::string::String>,
@@ -5890,11 +5864,11 @@ when they are not blocked.*/
 (a console shows its initials).*/
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub avatar: ::std::option::Option<::std::string::String>,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         pub description: ::std::string::String,
         pub id: ::std::string::String,
         pub name: ::std::string::String,
-        pub updated_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub updated_at: ::jiff::Timestamp,
     }
     ///One page of a list. `next` is absent on the last page.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -5906,7 +5880,7 @@ when they are not blocked.*/
     ///`PagedSecretItemsItem`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct PagedSecretItemsItem {
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         /**A decoy planted by Security watch: every use is refused and raises an alert. Not one of the
 workspace's own secrets, so the console's counts leave it out. Only workspace owners and
 admins are told: to everyone else a decoy reads `false`, like any real secret, so nobody
@@ -5920,9 +5894,7 @@ stored value and no versions, and `POST .../versions` answers `409`.*/
         pub id: ::std::string::String,
         ///When an agent last used it through the gateway, to the minute; `null` when never.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub last_used_at: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
+        pub last_used_at: ::std::option::Option<::jiff::Timestamp>,
         pub name: ::std::string::String,
         pub project_id: ::std::string::String,
         /**Only the workspace's owners and admins, the project's admins and those granted it reach
@@ -5930,7 +5902,7 @@ it (PK-3). Its environment can be restricted as a whole too.*/
         pub restricted: bool,
         ///Opaque sealing data (the secret's internal id, base64url): what the browser binds a sealed value to.
         pub seal_ref: ::std::string::String,
-        pub updated_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub updated_at: ::jiff::Timestamp,
         ///Number of stored versions (`POST .../versions` adds one).
         pub version_count: i32,
     }
@@ -5953,7 +5925,7 @@ each of its agents is an agent of its own.*/
         pub agent_id: ::std::option::Option<::std::string::String>,
         pub audience: ::std::string::String,
         pub conditions: ::std::vec::Vec<ConditionView>,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         ///`lsw_...`: names the org and this policy. Not a secret.
         pub handle: ::std::string::String,
         pub id: ::std::string::String,
@@ -5961,9 +5933,7 @@ each of its agents is an agent of its own.*/
         ///`github`, `oidc` or `wag` (an agent platform that signs Workload Authorization Grants).
         pub issuer_kind: ::std::string::String,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub last_used_at: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
+        pub last_used_at: ::std::option::Option<::jiff::Timestamp>,
         pub name: ::std::string::String,
     }
     ///A new password for the link's user. No `Debug`.
@@ -5977,7 +5947,7 @@ each of its agents is an agent of its own.*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct PasswordResetLink {
         ///Until when the link works (RFC 3339).
-        pub expires_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub expires_at: ::jiff::Timestamp,
         ///The link's token: the console opens it as `#/reset/<token>`. Shown once.
         pub token: crate::Sensitive,
     }
@@ -6210,13 +6180,13 @@ with any other field is not shown.*/
     ///Production access on one project, for one member or one group.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct ProductionAccess {
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         ///Public id of the user who gave it.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub created_by: ::std::option::Option<::std::string::String>,
         ///When it ends by itself; unset until removed.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub expires_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub expires_at: ::std::option::Option<::jiff::Timestamp>,
         ///The group it was given to (Team; unset for a member).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub group_id: ::std::option::Option<::std::string::String>,
@@ -6239,13 +6209,13 @@ someone unblocks it.*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct ProfileBlock {
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub until: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub until: ::std::option::Option<::jiff::Timestamp>,
     }
     ///The person's browser when they approved the client.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct ProfileConnected {
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub at: ::std::option::Option<::jiff::Timestamp>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub ip: ::std::option::Option<::std::string::String>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
@@ -6259,7 +6229,7 @@ someone unblocks it.*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct ProfileMcp {
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub at: ::std::option::Option<::jiff::Timestamp>,
         pub capabilities: ::std::vec::Vec<::std::string::String>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub ip: ::std::option::Option<::std::string::String>,
@@ -6306,15 +6276,11 @@ sign-in.*/
     pub struct ProfileUsage {
         pub calls: i64,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub first_seen_at: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
+        pub first_seen_at: ::std::option::Option<::jiff::Timestamp>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub last_ip: ::std::option::Option<::std::string::String>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub last_seen_at: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
+        pub last_seen_at: ::std::option::Option<::jiff::Timestamp>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub last_user_agent: ::std::option::Option<::std::string::String>,
     }
@@ -6325,11 +6291,11 @@ sign-in.*/
 (a console shows its initials).*/
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub avatar: ::std::option::Option<::std::string::String>,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         pub description: ::std::string::String,
         pub id: ::std::string::String,
         pub name: ::std::string::String,
-        pub updated_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub updated_at: ::jiff::Timestamp,
     }
     /**A role on one project. `admin` manages the project, its environments and secrets;
 `developer` adds and changes secrets; `viewer` sees names and history, never values.*/
@@ -6655,7 +6621,7 @@ returned. The signature binds internal ids, which come as opaque `_ref` values (
     ///`Secret`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct Secret {
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         /**A decoy planted by Security watch: every use is refused and raises an alert. Not one of the
 workspace's own secrets, so the console's counts leave it out. Only workspace owners and
 admins are told: to everyone else a decoy reads `false`, like any real secret, so nobody
@@ -6669,9 +6635,7 @@ stored value and no versions, and `POST .../versions` answers `409`.*/
         pub id: ::std::string::String,
         ///When an agent last used it through the gateway, to the minute; `null` when never.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub last_used_at: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
+        pub last_used_at: ::std::option::Option<::jiff::Timestamp>,
         pub name: ::std::string::String,
         pub project_id: ::std::string::String,
         /**Only the workspace's owners and admins, the project's admins and those granted it reach
@@ -6679,7 +6643,7 @@ it (PK-3). Its environment can be restricted as a whole too.*/
         pub restricted: bool,
         ///Opaque sealing data (the secret's internal id, base64url): what the browser binds a sealed value to.
         pub seal_ref: ::std::string::String,
-        pub updated_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub updated_at: ::jiff::Timestamp,
         ///Number of stored versions (`POST .../versions` adds one).
         pub version_count: i32,
     }
@@ -6777,7 +6741,7 @@ it (PK-3). Its environment can be restricted as a whole too.*/
     ///Metadata of one stored version. Never carries the value or any key material.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct SecretVersion {
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         /**The key the version's data key is wrapped under, e.g. `gateway:v1`, or `seal:<key ref>` for a value sealed in
 the browser (the seal key's opaque `key_ref`).*/
         pub key_id: ::std::string::String,
@@ -7082,9 +7046,7 @@ the browser (the seal key's opaque `key_ref`).*/
     pub struct SetupProgress {
         ///The first time the caller opened the audit log in this workspace.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub audit_opened_at: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
+        pub audit_opened_at: ::std::option::Option<::jiff::Timestamp>,
         ///Step ids already shown done, so each tick animates once.
         pub celebrated: ::std::vec::Vec<::std::string::String>,
         ///The chapter the panel shows, counted from 0.
@@ -7156,7 +7118,7 @@ the browser (the seal key's opaque `key_ref`).*/
     ///One share link, as its maker and the workspace's owners and admins see it. Never the link, its key or the value.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct Share {
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         ///Public id of the user who made it; null once they are no longer a member of the workspace.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub created_by: ::std::option::Option<::std::string::String>,
@@ -7166,7 +7128,7 @@ the browser (the seal key's opaque `key_ref`).*/
         pub environment_id: ::std::option::Option<::std::string::String>,
         ///When the link stops opening; null when it has no expiration.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub expires_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub expires_at: ::std::option::Option<::jiff::Timestamp>,
         pub id: ::std::string::String,
         ///`secret` for a saved secret, `value` for a pasted value.
         pub kind: ::std::string::String,
@@ -7178,7 +7140,7 @@ the browser (the seal key's opaque `key_ref`).*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub project_id: ::std::option::Option<::std::string::String>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub revoked_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub revoked_at: ::std::option::Option<::jiff::Timestamp>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub secret_id: ::std::option::Option<::std::string::String>,
         ///The saved secret's name (a pasted value has none).
@@ -7215,9 +7177,7 @@ the browser (the seal key's opaque `key_ref`).*/
         pub can_send: bool,
         ///When the code sent last stops working, while it still can be entered.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub code_expires_at: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
+        pub code_expires_at: ::std::option::Option<::jiff::Timestamp>,
         ///Where the code goes, partly hidden (`t•••@example.com`). Null when the issuer gave no email.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub email_hint: ::std::option::Option<::std::string::String>,
@@ -7225,13 +7185,13 @@ the browser (the seal key's opaque `key_ref`).*/
         pub proven: bool,
         ///When another code can be sent. Null: now.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub send_after: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub send_after: ::std::option::Option<::jiff::Timestamp>,
     }
     ///A sign-in pass just given.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct SignInPass {
         ///Until when the member gets into this workspace without a code (RFC 3339).
-        pub expires_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub expires_at: ::jiff::Timestamp,
     }
     ///How people sign in to a workspace.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -7262,7 +7222,7 @@ the browser (the seal key's opaque `key_ref`).*/
     ///One way the user can sign in: an identity of theirs at the issuer (`user_identities`).
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct SignInWay {
-        pub added_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub added_at: ::jiff::Timestamp,
         ///It is the one this request's token comes from.
         pub current: bool,
         ///The address its provider gave.
@@ -7427,7 +7387,7 @@ issuer gives a company's provider.*/
         ///Run by itself when a value of the environment changes.
         pub auto_sync: bool,
         pub connection_id: ::std::string::String,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         pub environment_id: ::std::string::String,
         pub id: ::std::string::String,
         ///A short code when the last run failed (`auth`, `egress_denied`, `rate_limited`, ...).
@@ -7439,18 +7399,14 @@ issuer gives a company's provider.*/
             ::serde_json::Map<::std::string::String, ::serde_json::Value>,
         >,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub last_run_at: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
+        pub last_run_at: ::std::option::Option<::jiff::Timestamp>,
         ///How many entries this sync manages on the other side.
         pub managed: i64,
         pub name: ::std::string::String,
         /**When it runs by itself next: a short while after a change, or the next try after a failure that may pass.
 Unset when nothing is planned (it is up to date, `auto_sync` is off, or it stopped retrying).*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub next_run_at: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
+        pub next_run_at: ::std::option::Option<::jiff::Timestamp>,
         pub options: SyncSettings,
         pub project_id: ::std::string::String,
         pub provider: ::std::string::String,
@@ -7463,7 +7419,7 @@ Unset when nothing is planned (it is up to date, `auto_sync` is off, or it stopp
         pub stale: bool,
         ///`pending` (never ran), `running`, `ok` or `failed`.
         pub state: ::std::string::String,
-        pub updated_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub updated_at: ::jiff::Timestamp,
     }
     ///`SyncList`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -7517,9 +7473,7 @@ Unset when nothing is planned (it is up to date, `auto_sync` is off, or it stopp
         pub accepted: bool,
         ///When they accepted it.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub accepted_at: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
+        pub accepted_at: ::std::option::Option<::jiff::Timestamp>,
         ///The last version the user accepted; null until they accept one.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub accepted_version: ::std::option::Option<::std::string::String>,
@@ -7896,7 +7850,7 @@ each of its agents is an agent of its own.*/
         pub agent_id: ::std::option::Option<::std::string::String>,
         pub audience: ::std::string::String,
         pub conditions: ::std::vec::Vec<ConditionView>,
-        pub created_at: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub created_at: ::jiff::Timestamp,
         ///`lsw_...`: names the org and this policy. Not a secret.
         pub handle: ::std::string::String,
         pub id: ::std::string::String,
@@ -7904,9 +7858,7 @@ each of its agents is an agent of its own.*/
         ///`github`, `oidc` or `wag` (an agent platform that signs Workload Authorization Grants).
         pub issuer_kind: ::std::string::String,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub last_used_at: ::std::option::Option<
-            ::chrono::DateTime<::chrono::offset::Utc>,
-        >,
+        pub last_used_at: ::std::option::Option<::jiff::Timestamp>,
         pub name: ::std::string::String,
     }
     ///Request body of a workload token exchange. No `Debug`.

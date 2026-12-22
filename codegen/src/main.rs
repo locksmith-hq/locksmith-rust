@@ -85,6 +85,20 @@ fn generate(root: &std::path::Path, target: &Target) -> Result<String> {
             },
             "crate::Sensitive",
             std::iter::empty(),
+        )
+        // progenitor's default is chrono, which is unmaintained (RUSTSEC-2026-0543).
+        .with_conversion(
+            schemars::schema::SchemaObject {
+                instance_type: Some(schemars::schema::InstanceType::String.into()),
+                format: Some("date-time".to_string()),
+                ..Default::default()
+            },
+            "::jiff::Timestamp",
+            [
+                progenitor::TypeImpl::Display,
+                progenitor::TypeImpl::FromStr,
+            ]
+            .into_iter(),
         );
     if let Some(inner) = target.inner {
         settings

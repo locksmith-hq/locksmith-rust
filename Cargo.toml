@@ -15,8 +15,8 @@ include = ["src/", "README.md", "CHANGELOG.md", "LICENSE"]
 
 [dependencies]
 base64 = "0.22"
-chrono = { version = "0.4", default-features = false, features = ["serde", "std"] }
 http = "1"
+jiff = { version = "1", default-features = false, features = ["serde", "std"] }
 progenitor-client = "=0.17.1"
 regress = "0.12"
 reqwest = { version = "0.13", default-features = false, features = ["json", "query", "rustls", "http2", "charset"] }

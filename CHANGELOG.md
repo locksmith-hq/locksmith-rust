@@ -29,6 +29,7 @@ First version in its own repository, moved from `locksmith-sdks` with its histor
 
 ### Changed
 
+- Dates are `jiff::Timestamp`; `chrono` is unmaintained (RUSTSEC-2026-0543).
 - `http_client` takes a `reqwest::ClientBuilder`, so the SDK can turn redirects off.
 - The default timeout is 30 seconds for both clients.
 - `TokenSource` lives at the crate root (`management::TokenSource` still works), and `Error` is `Clone`.

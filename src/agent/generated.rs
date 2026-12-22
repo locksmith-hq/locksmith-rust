@@ -21,7 +21,7 @@ pub mod types {
         #[serde(rename = "AccessKeyId")]
         pub access_key_id: ::std::string::String,
         #[serde(rename = "Expiration")]
-        pub expiration: ::chrono::DateTime<::chrono::offset::Utc>,
+        pub expiration: ::jiff::Timestamp,
         #[serde(rename = "SecretAccessKey")]
         pub secret_access_key: crate::Sensitive,
         #[serde(rename = "SessionToken")]
@@ -112,7 +112,7 @@ pub mod types {
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub environment: ::std::option::Option<::std::string::String>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub expires_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+        pub expires_at: ::std::option::Option<::jiff::Timestamp>,
         ///How the grant may be used, for example `relay`
         pub mode: ::std::string::String,
         ///The name of the secret's project; with environment, tells apart two keys with one name
