@@ -1,3 +1,5 @@
+# The same bytes on every system: generated files and shared scenarios are compared.
+* text=auto eol=lf
 src/management/generated.rs linguist-generated=true
 src/agent/generated.rs linguist-generated=true
 spec/*.json linguist-generated=true
