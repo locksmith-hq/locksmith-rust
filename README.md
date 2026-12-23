@@ -148,6 +148,7 @@ Locksmith SDKs in every language and synced into this repository.
 
 ```sh
 cargo test
+./coverage.sh   # the same tests; fails under 85% of the code outside the generated.rs files
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
