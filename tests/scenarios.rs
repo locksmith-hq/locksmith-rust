@@ -653,3 +653,236 @@ fn bad_settings_are_refused() {
     assert!(ManagementClient::builder(url).build().is_err());
     assert!(ManagementClient::builder(url).token("").build().is_err());
 }
+
+/// A scenario name no other test uses.
+fn unique(name: &str) -> String {
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    format!("{name}-{n}")
+}
+
+/// One answer to `GET /v1/agents/agt_a`, whatever its body and type.
+async fn agent_answer(response: serde_json::Value) -> Error {
+    let mock = Mock::start(&temp_scenario(
+        &unique("answer"),
+        serde_json::json!([{
+            "request": {"method": "GET", "path": "/v1/agents/agt_a"},
+            "response": response
+        }]),
+    ));
+    let err = management(&mock.url, None)
+        .get_agent("agt_a")
+        .await
+        .into_sdk()
+        .expect_err("a refused or unreadable answer");
+    mock.verify().await;
+    err
+}
+
+/// A proxy's HTML page, an OAuth error and a real problem all come back as the same error type.
+#[tokio::test]
+async fn every_management_refusal_is_a_problem() {
+    let proxy = agent_answer(serde_json::json!({
+        "status": 502, "body": "<html>upstream down</html>", "content_type": "text/html"
+    }))
+    .await;
+    assert_eq!(proxy.status(), Some(502));
+    assert_eq!(proxy.title(), Some("Bad Gateway"));
+    assert_eq!(proxy.detail(), None);
+    assert_eq!(proxy.to_string(), "502 Bad Gateway");
+
+    let oauth = agent_answer(serde_json::json!({
+        "status": 400,
+        "json": {"error": "invalid_grant", "error_description": "the code is used"}
+    }))
+    .await;
+    assert_eq!(oauth.detail(), Some("the code is used"));
+    assert_eq!(oauth.to_string(), "400 Bad Request: the code is used");
+
+    let slug_only = agent_answer(serde_json::json!({
+        "status": 400, "json": {"error": "invalid_grant"}
+    }))
+    .await;
+    assert_eq!(slug_only.detail(), Some("invalid_grant"));
+    // It is a control plane error, so the gateway's fields stay empty.
+    assert_eq!(slug_only.slug(), None);
+    assert_eq!(slug_only.reason(), None);
+    assert_eq!(slug_only.request_id(), None);
+}
+
+/// A 200 that is not what the API describes says where it broke and never quotes the body.
+#[tokio::test]
+async fn an_unreadable_answer_does_not_quote_the_body() {
+    let leaked = value("agent_token");
+    for (body, why) in [
+        (format!("{{\"id\": {leaked}"), "malformed JSON"),
+        (format!("{{\"id\": \"{leaked}"), "truncated JSON"),
+        (
+            format!("\"{leaked}\""),
+            "JSON that does not match the API description",
+        ),
+    ] {
+        let err = agent_answer(serde_json::json!({"body": body})).await;
+        assert!(matches!(err, Error::InvalidResponse(_)), "{why}: {err:?}");
+        assert!(err.to_string().contains(why), "{why}: {err}");
+        assert_eq!(err.status(), None);
+        assert_no_canary("unreadable answer", &error_texts(&err));
+    }
+}
+
+/// The gateway's refusals keep their slug, and one without a known body keeps its status.
+#[tokio::test]
+async fn gateway_refusals_keep_what_the_gateway_said() {
+    let refused = |response: serde_json::Value| async move {
+        let mock = Mock::start(&temp_scenario(
+            &unique("gateway"),
+            serde_json::json!([{
+                "request": {"method": "GET", "path": "/v1/grants"}, "response": response
+            }]),
+        ));
+        AgentClient::builder(Credentials::token(value("agent_token")))
+            .gateway_url(&mock.url)
+            .build()
+            .unwrap()
+            .list_grants()
+            .await
+            .expect_err("refused")
+    };
+    let known = refused(serde_json::json!({"status": 400, "json": {
+        "error": "bad_request", "request_id": "req_1", "reason": "version"
+    }}))
+    .await;
+    assert_eq!(known.slug(), Some("bad_request"));
+    assert_eq!(known.reason(), Some("version"));
+    assert_eq!(known.request_id(), Some("req_1"));
+    assert_eq!((known.title(), known.detail()), (None, None));
+    assert_eq!(
+        known.to_string(),
+        "gateway refused (400 bad_request, version), request id req_1"
+    );
+
+    let unknown = refused(serde_json::json!({"status": 503, "body": "busy"})).await;
+    assert!(matches!(unknown, Error::UnexpectedStatus { status: 503 }));
+    assert_eq!(unknown.status(), Some(503));
+    assert_eq!(unknown.to_string(), "unexpected HTTP status 503");
+}
+
+/// A token or an org that cannot be sent stops the call before anything leaves the machine.
+#[tokio::test]
+async fn a_token_that_cannot_be_read_or_sent_stops_the_call() {
+    let mock = Mock::start(&temp_scenario("nothing-sent", serde_json::json!([])));
+    let with = |token: TokenSource, org: &str| {
+        ManagementClient::builder(&mock.url)
+            .token(token)
+            .org(org)
+            .build()
+            .unwrap()
+    };
+    let fails =
+        TokenSource::from_fn(|| async { Err(Error::TokenSource("vault is locked".into())) });
+    let other = TokenSource::from_fn(|| async { Err(Error::InvalidRequest("no file".into())) });
+    let empty = TokenSource::from_fn(|| async { Ok(SecretString::from("")) });
+    for (source, message) in [
+        (fails, "reading the token failed: vault is locked"),
+        (other, "reading the token failed: invalid request: no file"),
+        (empty, "reading the token failed: the token is empty"),
+    ] {
+        let client = with(source, "org_team");
+        let err = client.get_agent("agt_a").await.into_sdk().unwrap_err();
+        assert_eq!(err.to_string(), message);
+    }
+    for (token, org) in [("a\nb", "org_team"), ("fine", "org\nteam")] {
+        let client = with(SecretString::from(token).into(), org);
+        let err = client.get_agent("agt_a").await.into_sdk().unwrap_err();
+        assert!(matches!(err, Error::InvalidRequest(_)), "{err}");
+    }
+    mock.verify().await;
+}
+
+/// A gateway that is slow or gone is a transport error that hides the URL, which may hold a password.
+#[tokio::test]
+async fn transport_errors_hide_the_url() {
+    // Accepts connections and never answers.
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = silent.local_addr().unwrap().port();
+    let client = AgentClient::builder(Credentials::token("t"))
+        .gateway_url(format!("http://user:hunter2-fake@127.0.0.1:{port}"))
+        .http_client(reqwest::Client::builder().timeout(std::time::Duration::from_millis(50)))
+        .build()
+        .unwrap();
+    let slow = client.list_grants().await.expect_err("no answer");
+    assert!(slow.is_timeout(), "{slow}");
+
+    let gone = ManagementClient::builder("http://user:hunter2-fake@127.0.0.1:9")
+        .token("t")
+        .http_client(reqwest::Client::builder())
+        .build()
+        .unwrap()
+        .get_agent("agt_a")
+        .await
+        .into_sdk()
+        .expect_err("nothing listens");
+    assert!(!gone.is_timeout());
+    for err in [slow, gone] {
+        assert_eq!(err.status(), None);
+        assert!(std::error::Error::source(&err).is_some());
+        assert!(!error_texts(&err).concat().contains("hunter2-fake"));
+    }
+}
+
+/// After `clear_token` the next call signs in again.
+#[tokio::test]
+async fn a_cleared_token_is_not_used_again() {
+    let (first, second) = (value("agent_token"), value("agent_token_2"));
+    let mock = Mock::start(&temp_scenario(
+        "clear-token",
+        serde_json::json!([
+            exchange_step(&first, 900),
+            grants_step(&first),
+            exchange_step(&second, 900),
+            grants_step(&second),
+        ]),
+    ));
+    let client = enrolled(&mock.url);
+    client.list_grants().await.unwrap();
+    client.clear_token();
+    client.list_grants().await.unwrap();
+    mock.verify().await;
+}
+
+/// The builders can be logged: what they hold is not in their `Debug`.
+#[test]
+fn builders_hide_their_credentials() {
+    let agent = AgentClient::builder(Credentials::enrollment_secret(value("enrollment_secret")));
+    let manage = ManagementClient::builder("http://x").token(value("person_token"));
+    let texts = [debug_all(&agent), debug_all(&manage)].concat();
+    assert!(texts.concat().contains("REDACTED"));
+    assert_no_canary("builders", &texts);
+}
+
+/// `from_env` needs the three variables. The check runs in a process of its own, so the variables
+/// do not reach the other tests.
+#[test]
+fn from_env_reads_the_three_variables() {
+    let run = |secret: &str| {
+        std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "from_env_in_its_own_process", "--ignored"])
+            .env("LOCKSMITH_ENROLLMENT_SECRET", secret)
+            .env("LOCKSMITH_GATEWAY_URL", "http://gateway.test")
+            .env("LOCKSMITH_CONTROL_PLANE_URL", "http://control.test")
+            .output()
+            .unwrap()
+            .status
+            .success()
+    };
+    assert!(run("lse_fake"));
+    assert!(!run(""), "an empty secret is not a credential");
+}
+
+#[test]
+#[ignore = "run by from_env_reads_the_three_variables with the variables set"]
+fn from_env_in_its_own_process() {
+    let client = AgentClient::from_env().unwrap();
+    assert_eq!(client.mcp_url(), "http://gateway.test/mcp");
+    assert!(format!("{client:?}").contains("http://control.test"));
+}
