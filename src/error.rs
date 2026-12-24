@@ -29,6 +29,8 @@ pub enum Error {
         request_id: String,
         /// For `bad_request`: which check failed.
         reason: Option<String>,
+        /// Why, in a sentence, when the gateway explains the refusal.
+        detail: Option<String>,
     },
     /// A non-2xx answer without a body the SDK recognises.
     UnexpectedStatus {
@@ -65,10 +67,10 @@ impl Error {
         }
     }
 
-    /// The problem's detail (control plane errors).
+    /// The problem's detail (control plane errors), or the gateway's explanation of a refusal.
     pub fn detail(&self) -> Option<&str> {
         match self {
-            Error::Problem { detail, .. } => detail.as_deref(),
+            Error::Problem { detail, .. } | Error::Gateway { detail, .. } => detail.as_deref(),
             _ => None,
         }
     }
@@ -137,6 +139,7 @@ impl Error {
             error: String,
             request_id: String,
             reason: Option<String>,
+            message: Option<String>,
         }
         if let Ok(p) = serde_json::from_slice::<Problem>(body) {
             return Error::Problem {
@@ -152,6 +155,7 @@ impl Error {
                 slug: g.error,
                 request_id: g.request_id,
                 reason: g.reason,
+                detail: g.message,
             };
         }
         Error::UnexpectedStatus { status }
@@ -178,12 +182,17 @@ impl fmt::Display for Error {
                 slug,
                 request_id,
                 reason,
+                detail,
             } => {
                 write!(f, "gateway refused ({status} {slug}")?;
                 if let Some(r) = reason {
                     write!(f, ", {r}")?;
                 }
-                write!(f, "), request id {request_id}")
+                write!(f, ")")?;
+                if let Some(d) = detail {
+                    write!(f, ": {d}")?;
+                }
+                write!(f, ", request id {request_id}")
             }
             Error::UnexpectedStatus { status } => write!(f, "unexpected HTTP status {status}"),
             Error::Transport(e) => write!(f, "transport error: {e}"),

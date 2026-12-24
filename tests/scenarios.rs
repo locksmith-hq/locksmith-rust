@@ -761,6 +761,20 @@ async fn gateway_refusals_keep_what_the_gateway_said() {
         "gateway refused (400 bad_request, version), request id req_1"
     );
 
+    let why = "this secret can only be used on https://api.example.com";
+    let explained = refused(serde_json::json!({"status": 403, "json": {
+        "error": "no_grant", "request_id": "req_2", "message": why
+    }}))
+    .await;
+    assert_eq!(
+        (explained.slug(), explained.detail()),
+        (Some("no_grant"), Some(why))
+    );
+    assert_eq!(
+        explained.to_string(),
+        format!("gateway refused (403 no_grant): {why}, request id req_2")
+    );
+
     let unknown = refused(serde_json::json!({"status": 503, "body": "busy"})).await;
     assert!(matches!(unknown, Error::UnexpectedStatus { status: 503 }));
     assert_eq!(unknown.status(), Some(503));
