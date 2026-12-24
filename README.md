@@ -101,8 +101,8 @@ async fn demo() -> locksmith_sdk::Result<()> {
 - `TokenSource::from_fn` works for the OIDC token and the agent token too, when something else keeps them fresh.
 - Relay bodies that are UTF-8 go in `body`, anything else in `body_base64`; the answer comes back as
   `status`, `headers` and decoded `body` bytes.
-- Errors: a gateway refusal is `Error::Gateway` (`status()`, `slug()`, `request_id()` and, for
-  `bad_request`, `reason()`); a control-plane problem
+- Errors: a gateway refusal is `Error::Gateway` (`status()`, `slug()`, `request_id()`, `detail()` when the gateway
+  explains it and, for `bad_request`, `reason()`); a control-plane problem
   is `Error::Problem` (`status()`, `title()`, `detail()`). Neither client retries a
   call or follows a redirect, and both time out after 30 seconds unless you pass your own `reqwest::ClientBuilder`.
 - `kms()` also has `re_encrypt`, `generate_data_key`, `sign`, `verify`, `generate_mac` and `verify_mac`. A signature
