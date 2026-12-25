@@ -9,7 +9,7 @@
 //! use locksmith_sdk::management::{ManagementClient, Pager};
 //!
 //! let client = ManagementClient::builder("https://locksmith.example.com")
-//!     .token(std::env::var("LOCKSMITH_TOKEN").unwrap_or_default())
+//!     .token("lsuk_...") // an API key or a person's token; unset, LOCKSMITH_API_KEY is read
 //!     .org("org_team")
 //!     .build()?;
 //! let agent = client.get_agent("agt_a").await?.into_inner();
@@ -61,6 +61,9 @@ pub use generated::{Client as GeneratedClient, ResponseValue, types};
 
 /// The header that picks the org (team workspace) a person acts in.
 pub const ORG_HEADER: &str = "x-locksmith-org";
+
+/// The environment variable a [`ManagementClientBuilder`] with no token reads an API key from.
+pub const API_KEY_ENV: &str = "LOCKSMITH_API_KEY";
 
 /// How the generated client signs its requests: the person's token and the optional org.
 ///
@@ -222,7 +225,8 @@ impl fmt::Debug for ManagementClientBuilder {
 }
 
 impl ManagementClientBuilder {
-    /// The person's access token, or a [`TokenSource::from_fn`] callback. Required.
+    /// An API key, a person's access token, or a [`TokenSource::from_fn`] callback. Unset: the API
+    /// key in [`API_KEY_ENV`].
     pub fn token(mut self, token: impl Into<TokenSource>) -> Self {
         self.token = Some(token.into());
         self
@@ -245,7 +249,12 @@ impl ManagementClientBuilder {
     pub fn build(self) -> Result<ManagementClient, Error> {
         let token = self
             .token
-            .ok_or_else(|| Error::InvalidRequest("a person token is required".into()))?;
+            .or_else(|| crate::agent::env(API_KEY_ENV).map(TokenSource::from))
+            .ok_or_else(|| {
+                Error::InvalidRequest(format!(
+                    "an API key or a person token is required: call token(), or set {API_KEY_ENV}"
+                ))
+            })?;
         token.check()?;
         Ok(ManagementClient {
             inner: generated::Client::new_with_client(

@@ -900,3 +900,56 @@ fn from_env_in_its_own_process() {
     assert_eq!(client.mcp_url(), "http://gateway.test/mcp");
     assert!(format!("{client:?}").contains("http://control.test"));
 }
+
+/// A management client with no token signs in with the API key in the environment; a token given in
+/// code wins, also when it is empty. In a process of its own, as above.
+#[test]
+fn the_management_client_reads_the_api_key() {
+    let run = |key: &str| {
+        std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "api_key_in_its_own_process", "--ignored"])
+            .env("LOCKSMITH_API_KEY", key)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    };
+    assert!(run("lsuk_from-env"));
+    assert!(!run(""), "an empty key is not a credential");
+}
+
+#[tokio::test]
+#[ignore = "run by the_management_client_reads_the_api_key with the variable set"]
+async fn api_key_in_its_own_process() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        let mut sent = Vec::new();
+        for _ in 0..2 {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut head = Vec::new();
+            while !head.ends_with(b"\r\n\r\n") {
+                head.push(socket.read_u8().await.unwrap());
+            }
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 12\r\nconnection: close\r\n\r\n{\"items\":[]}")
+                .await
+                .unwrap();
+            sent.push(String::from_utf8(head).unwrap());
+        }
+        sent
+    });
+    let from_env = ManagementClient::builder(&url).build().unwrap();
+    assert!(!format!("{from_env:?}").contains("lsuk_"));
+    from_env.list_agents(None, None).await.unwrap();
+    let given = ManagementClient::builder(&url)
+        .token("person")
+        .build()
+        .unwrap();
+    given.list_agents(None, None).await.unwrap();
+    let sent = server.await.unwrap();
+    assert!(sent[0].contains("authorization: Bearer lsuk_from-env\r\n"));
+    assert!(sent[1].contains("authorization: Bearer person\r\n"));
+    assert!(ManagementClient::builder(&url).token("").build().is_err());
+}

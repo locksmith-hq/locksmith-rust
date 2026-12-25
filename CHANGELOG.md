@@ -12,6 +12,7 @@ First version in its own repository, moved from `locksmith-sdks` with its histor
 - `mcp_url()` and `execute()` for MCP clients: the token goes to the gateway's origin only.
 - `from_env()` and environment fallbacks for the URLs; `Error::reason()` and `Error::is_timeout()`.
 - `Error::detail()` and the error's text say why the gateway refused a call, when it explains it.
+- `ManagementClient` signs in with an API key: pass it to `token()`, or leave that out and set `LOCKSMITH_API_KEY`.
 
 ### Fixed
 

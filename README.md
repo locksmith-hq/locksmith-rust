@@ -19,8 +19,8 @@ Rust 1.88 or newer.
 
 ## Management client
 
-Signed in with a person's access token from the install's OIDC issuer (`Authorization: Bearer …`), optionally
-acting in a team workspace (`X-Locksmith-Org`). `ManagementClient` dereferences to the generated client, so every
+Signed in with an API key, or with a person's access token from the install's OIDC issuer (`Authorization: Bearer …`).
+A person can act in a team workspace (`X-Locksmith-Org`); an API key belongs to one workspace and needs no `org`. `ManagementClient` dereferences to the generated client, so every
 operation in the spec is a method; `?` turns its errors into `locksmith_sdk::Error`.
 
 ```rust
@@ -28,8 +28,8 @@ use locksmith_sdk::management::{ManagementClient, Pager, ResultExt};
 
 async fn demo() -> locksmith_sdk::Result<()> {
     let client = ManagementClient::builder("https://locksmith.example.com")
-        .token(std::env::var("LOCKSMITH_TOKEN").unwrap_or_default()) // or TokenSource::from_fn(...)
-        .org("org_team")                                             // optional
+        .token("lsuk_...") // or TokenSource::from_fn(...); left out: LOCKSMITH_API_KEY
+        .org("org_team")   // optional
         .build()?;
 
     let agent = client.get_agent("agt_a").await.into_sdk()?;
