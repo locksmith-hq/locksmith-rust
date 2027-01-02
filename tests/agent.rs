@@ -288,27 +288,41 @@ async fn transport_errors_hide_the_url() {
 /// The time the gateway waits for an approval does not count against the client's own limit.
 #[tokio::test]
 async fn the_wait_for_an_approval_outlives_the_clients_timeout() {
-    let step = |query: serde_json::Value| {
-        serde_json::json!({
-            "request": {"method": "GET", "path": "/v1/approvals/apv_a", "query": query},
-            "response": {"json": {"status": "waiting"}}
-        })
-    };
-    let mock = Mock::start(&temp_scenario(
-        "approval-wait",
-        serde_json::json!([step(serde_json::json!({"wait": "2"}))]),
-    ));
+    use std::io::{Read, Write};
+    use std::time::Duration;
+
+    // Takes longer to answer than the client's limit, and says what it was asked.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let (asked, questions) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut request = [0; 4096];
+            let n = stream.read(&mut request).unwrap();
+            let request = String::from_utf8_lossy(&request[..n]);
+            let _ = asked.send(request.lines().next().unwrap_or_default().to_owned());
+            std::thread::sleep(Duration::from_secs(1));
+            // The client that gave up is gone, so a failed write is fine.
+            let _ = stream.write_all(
+                b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 20\r\nconnection: close\r\n\r\n{\"status\":\"waiting\"}",
+            );
+        }
+    });
     let client = AgentClient::builder(Credentials::token("t"))
-        .gateway_url(&mock.url)
-        .http_client(reqwest::Client::builder().timeout(std::time::Duration::from_nanos(1)))
+        .gateway_url(&url)
+        .http_client(reqwest::Client::builder().timeout(Duration::from_millis(200)))
         .build()
         .unwrap();
-    let wait = std::time::Duration::from_secs(2);
-    let status = client.approval_status("apv_a", wait).await.unwrap();
-    assert_eq!(status, ApprovalStatus::Waiting);
-    mock.verify().await;
+
+    let status = client.approval_status("apv_a", Duration::from_secs(2));
+    assert_eq!(status.await.unwrap(), ApprovalStatus::Waiting);
+    assert_eq!(
+        questions.recv().unwrap(),
+        "GET /v1/approvals/apv_a?wait=2 HTTP/1.1"
+    );
     // Without a wait the limit is the client's again.
-    let err = client.approval_status("apv_a", Default::default()).await;
+    let err = client.approval_status("apv_a", Duration::ZERO).await;
     assert!(err.unwrap_err().is_timeout());
 }
 
