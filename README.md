@@ -2,7 +2,7 @@
 
 The Rust client for [Locksmith](https://github.com/locksmith-hq/locksmith): the management API (generated from
 `spec/control-plane.json` with [progenitor](https://github.com/oxidecomputer/progenitor)) and the agent client
-(token exchange, grants, relay, AWS credentials, KMS, MCP upstreams). Async, on `reqwest` with rustls (no OpenSSL) and
+(token exchange, grants, relay, AWS and Google Cloud credentials, KMS, MCP upstreams). Async, on `reqwest` with rustls (no OpenSSL) and
 `tokio`.
 
 Version `0.1.0-beta.1`, Apache-2.0. Not published to crates.io yet.
@@ -55,7 +55,9 @@ yourself.
 
 ```rust
 use locksmith_sdk::ExposeSecret;
-use locksmith_sdk::agent::{AgentClient, AwsCredentialsRequest, Credentials, RelayRequest};
+use locksmith_sdk::agent::{
+    AgentClient, AwsCredentialsRequest, Credentials, GcpCredentialsRequest, RelayRequest,
+};
 
 async fn demo() -> locksmith_sdk::Result<()> {
     let agent = AgentClient::builder(Credentials::from_env()?)
@@ -83,6 +85,11 @@ async fn demo() -> locksmith_sdk::Result<()> {
         .await?;
     println!("{}", serde_json::to_string(&aws).unwrap()); // credential_process output
 
+    let gcp = agent
+        .gcp_credentials(&GcpCredentialsRequest { secret_id: Some(grant.secret_id), ..Default::default() })
+        .await?;
+    let _token = gcp.access_token.expose_secret(); // printing `gcp` shows [REDACTED]
+
     // A KMS key the agent has a grant on, without ever holding the key. Bytes in, bytes out.
     let context = Some(b"order=42".as_slice());
     let sealed = agent.kms().encrypt("kms_orders", "4111...", context).await?;
@@ -105,6 +112,9 @@ async fn demo() -> locksmith_sdk::Result<()> {
   explains it and, for `bad_request`, `reason()`); a control-plane problem
   is `Error::Problem` (`status()`, `title()`, `detail()`). Neither client retries a
   call or follows a redirect, and both time out after 30 seconds unless you pass your own `reqwest::ClientBuilder`.
+- When a person must approve a call first, `slug()` is `approval_required`, and `approval_id()` and `approval_url()` say
+  which approval and where to give it. `agent.approval_status(id, Duration::from_secs(50))` waits up to 50 seconds for
+  the decision; once it is `ApprovalStatus::Approved`, make the same call again.
 - `kms()` also has `re_encrypt`, `generate_data_key`, `sign`, `verify`, `generate_mac` and `verify_mac`. A signature
   or MAC that does not match is `false`, not an error.
 - `mcp_url()` and `execute(request)`, which adds the token and refuses any origin but the gateway's, are there for
@@ -112,7 +122,7 @@ async fn demo() -> locksmith_sdk::Result<()> {
 
 ## Secrets
 
-Tokens, the enrollment secret, the OIDC token and AWS secrets are held in `secrecy::SecretString` or
+Tokens, the enrollment secret, the OIDC token and the AWS and Google Cloud credentials are held in `secrecy::SecretString` or
 `locksmith_sdk::Sensitive`. Their `Debug` form is `[REDACTED]`, they have no `Display`, and SDK errors never
 contain them (transport errors are stripped of their URL; JSON decode errors keep only a category and position).
 `Sensitive` does serialize to its real value, because request bodies must carry it and AWS credentials are meant
@@ -138,11 +148,17 @@ Progenitor reads OpenAPI 3.0, so codegen first down-levels the 3.1 constructs th
 - every error answer is declared as a JSON `Problem`, the one error type progenitor allows per operation. The SDK
   turns the few that are not (an OAuth error, an empty body, a proxy's page) into one, so every failed management
   call is an `Error::Problem` with its status;
+- an operation that answers with a body or with an empty 204 (`pull_kubernetes_secrets`) keeps only the body, because
+  progenitor allows one success type; its 204 is an `Error` with `status()` 204;
 - string fields that carry a credential (`spec/sensitive.json`, and every `format: password`) become
   `locksmith_sdk::Sensitive`.
 
-It also adds a `Page` impl for every `Paged_*` schema, which `Pager` uses. `spec/` and `fixtures/` are shared by the
-Locksmith SDKs in every language and synced into this repository.
+It also adds a `Page` impl for every `Paged_*` schema, which `Pager` uses.
+
+The API descriptions in `spec/` come from the `locksmith` repository. `python3 spec/sync.py --ref <commit>` updates them
+to one of its commits, then run `./regenerate.sh`; CI fails when they differ from the commit in `spec/SOURCE`. The
+scenarios in `fixtures/` are this repository's own copy of the ones every Locksmith SDK runs, so make a change to them
+in the other SDKs too. CI also fails on a file over 1,000 lines that is not generated (`scripts/check-file-length.sh`).
 
 ## Test
 

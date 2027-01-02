@@ -292,6 +292,11 @@ fn single_error_type(spec: &mut Value) {
                 continue;
             };
             responses.retain(|status, _| status.starts_with('2'));
+            // Progenitor allows one success type. An operation that answers with a body or with "nothing changed"
+            // (204) keeps the body; its 204 is then `Error::UnexpectedStatus { status: 204 }`.
+            if responses.len() > 1 && responses.values().any(|r| r.get("content").is_some()) {
+                responses.retain(|_, r| r.get("content").is_some());
+            }
             for status in ["4XX", "5XX"] {
                 responses.insert(
                     status.into(),

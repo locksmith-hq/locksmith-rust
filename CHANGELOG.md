@@ -7,7 +7,10 @@ First version in its own repository, moved from `locksmith-sdks` with its histor
 ### Added
 
 - `agent.kms()`: encrypt, decrypt, re-encrypt, data keys, sign, verify and MACs with a KMS key the agent has a grant on.
-- The management client covers the whole current API (229 operations).
+- The management client covers the whole current API (324 operations).
+- `gcp_credentials`: a short-lived Google Cloud access token for a bound service account.
+- `approval_status`, `Error::approval_id()` and `approval_url()`: wait for a person to approve a call the gateway held, then make it
+  again.
 - `Credentials::token`, for a token minted elsewhere, and async callbacks for OIDC and agent tokens.
 - `mcp_url()` and `execute()` for MCP clients: the token goes to the gateway's origin only.
 - `from_env()` and environment fallbacks for the URLs; `Error::reason()` and `Error::is_timeout()`.
