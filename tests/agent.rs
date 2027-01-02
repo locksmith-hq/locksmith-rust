@@ -190,13 +190,13 @@ fn bad_settings_are_refused() {
             .build()
     };
     let url = "http://127.0.0.1:9";
-    for credentials in [
-        Credentials::enrollment_secret(""),
-        Credentials::workload("", "oidc"),
-        Credentials::workload("lsw_x", ""),
-        Credentials::token(""),
+    for (case, credentials) in [
+        ("no enrollment secret", Credentials::enrollment_secret("")),
+        ("no policy", Credentials::workload("", "oidc")),
+        ("no OIDC token", Credentials::workload("lsw_x", "")),
+        ("no agent token", Credentials::token("")),
     ] {
-        assert!(build(credentials.clone(), url).is_err(), "{credentials:?}");
+        assert!(build(credentials, url).is_err(), "{case}");
     }
     assert!(build(Credentials::token("t"), "not-a-url").is_err());
     assert!(ManagementClient::builder(url).build().is_err());
