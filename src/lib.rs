@@ -19,7 +19,7 @@ pub mod management;
 mod sensitive;
 mod token_source;
 
-pub use error::Error;
+pub use error::{Error, RequiredApproval};
 pub use http::DEFAULT_TIMEOUT;
 pub use secrecy::{ExposeSecret, SecretSlice, SecretString};
 pub use sensitive::Sensitive;

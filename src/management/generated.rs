@@ -36,6 +36,73 @@ pub mod types {
         pub org_id: ::std::string::String,
         pub role: OrgRole,
     }
+    ///The answer to a request.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct AccessAnswer {
+        pub decision: AccessDecision,
+        ///How long, in minutes, when that is less than was asked for. For `approve` only.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub minutes: ::std::option::Option<i32>,
+        ///What whoever asked reads with the answer.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub note: ::std::option::Option<AccessAnswerNote>,
+    }
+    ///What whoever asked reads with the answer.
+    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+    #[serde(transparent)]
+    pub struct AccessAnswerNote(::std::string::String);
+    impl ::std::ops::Deref for AccessAnswerNote {
+        type Target = ::std::string::String;
+        fn deref(&self) -> &::std::string::String {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<AccessAnswerNote> for ::std::string::String {
+        fn from(value: AccessAnswerNote) -> Self {
+            value.0
+        }
+    }
+    impl ::std::str::FromStr for AccessAnswerNote {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value)
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for AccessAnswerNote {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            if value.chars().count() > 500usize {
+                return Err("longer than 500 characters".into());
+            }
+            Ok(Self(value.to_string()))
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for AccessAnswerNote {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value.as_str())
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for AccessAnswerNote {
+        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+        where
+            D: ::serde::Deserializer<'de>,
+        {
+            ::std::convert::TryFrom::try_from(
+                    ::std::string::String::deserialize(deserializer)?,
+                )
+                .map_err(|e: self::error::ConversionError| {
+                    <D::Error as ::serde::de::Error>::custom(e.to_string())
+                })
+        }
+    }
     ///One agent's answer on one tool that the change would move.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct AccessChange {
@@ -52,11 +119,70 @@ pub mod types {
         pub reachable: bool,
         pub tools: ::std::vec::Vec<ToolAnswer>,
     }
+    ///`AccessDecision`
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum AccessDecision {
+        #[serde(rename = "approve")]
+        Approve,
+        #[serde(rename = "deny")]
+        Deny,
+    }
+    impl ::std::fmt::Display for AccessDecision {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Approve => f.write_str("approve"),
+                Self::Deny => f.write_str("deny"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for AccessDecision {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "approve" => Ok(Self::Approve),
+                "deny" => Ok(Self::Deny),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for AccessDecision {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for AccessDecision {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
     ///One key, every secret of one environment, or every secret of a project, given to one member or one group.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct AccessGrant {
         ///Not expired.
         pub active: bool,
+        /**The one agent of the member it was given to: their other agents, and the member, get nothing from it. Unset
+when it is the member's own.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub agent_id: ::std::option::Option<::std::string::String>,
         ///Whether the caller may renew or change it (they manage its project).
         pub can_manage: bool,
         ///Also writes new versions; otherwise they see it and their agents use it.
@@ -71,6 +197,8 @@ pub mod types {
         ///When it ends by itself; unset until removed.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub expires_at: ::std::option::Option<::jiff::Timestamp>,
+        ///Given by a yes to an access request, so it always ends and is removed, not changed.
+        pub from_request: bool,
         ///The group it was given to (Team; unset for a member).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub group_id: ::std::option::Option<::std::string::String>,
@@ -88,7 +216,10 @@ pub mod types {
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct AccessGrantList {
         pub items: ::std::vec::Vec<AccessGrant>,
-        ///More exist than one answer lists (at most 1000).
+        ///The `cursor` of the next page; absent on the last one.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub next: ::std::option::Option<::std::string::String>,
+        ///More exist than one answer lists (at most 1000): read on with `next`.
         pub truncated: bool,
     }
     ///`PATCH` body: renew (a new end, or `null` for until removed) and/or change what it allows.
@@ -131,6 +262,182 @@ out to see only which exceptions change nothing today.*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub remove_rule_id: ::std::option::Option<::std::string::String>,
     }
+    ///An ask for access, and what became of it.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct AccessRequest {
+        ///The agent that asked. The access is this agent's alone.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub agent_id: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub agent_name: ::std::option::Option<::std::string::String>,
+        ///Public id of the user's manager, when they were asked before the others who may answer. Only while the request waits.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub asked_first: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub asked_first_name: ::std::option::Option<::std::string::String>,
+        ///Why whoever approved it was allowed to: `own_agent`, `manager` (of the user it is for), `project_admin`, `steward` (of the MCP server) or `owner`.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub basis: ::std::option::Option<::std::string::String>,
+        ///Whether the caller may approve it now.
+        pub can_approve: bool,
+        ///Also writes new versions; otherwise use only.
+        pub can_change: bool,
+        ///Whether the caller may deny it now.
+        pub can_deny: bool,
+        ///Whether the caller may end the access now.
+        pub can_end: bool,
+        ///Whether the caller may ask for more time now.
+        pub can_extend: bool,
+        ///Whether the caller may send it on now: it is their agent's, and they do not have the access themselves.
+        pub can_send: bool,
+        ///Whether the caller may take it back now.
+        pub can_withdraw: bool,
+        ///When it closes without an answer.
+        pub closes_at: ::jiff::Timestamp,
+        pub created_at: ::jiff::Timestamp,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub decided_at: ::std::option::Option<::jiff::Timestamp>,
+        ///Public id of the user who approved or denied it.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub decided_by: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub decided_by_name: ::std::option::Option<::std::string::String>,
+        ///When it was ended before that.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub ended_at: ::std::option::Option<::jiff::Timestamp>,
+        ///When the access ends by itself.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub ends_at: ::std::option::Option<::jiff::Timestamp>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub environment_id: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub environment_name: ::std::option::Option<::std::string::String>,
+        ///The request this one asks more time for.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub extends_id: ::std::option::Option<::std::string::String>,
+        pub id: ::std::string::String,
+        ///The secrets asked for; none for every secret of the environment, new ones included, or for an MCP server.
+        pub items: ::std::vec::Vec<RequestedSecret>,
+        ///The longest the caller may approve it for, in minutes.
+        pub longest_minutes: i32,
+        ///How long it is asked for.
+        pub minutes: i32,
+        ///Approving it takes a fresh two-factor code and gives a day at most: production, or tools that delete.
+        pub needs_code: bool,
+        ///What they wrote with the answer.
+        pub note: ::std::string::String,
+        ///When the others are asked too; unset when they were already. Only while the request waits.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub others_asked_at: ::std::option::Option<::jiff::Timestamp>,
+        ///The environment is production now.
+        pub production: bool,
+        ///Where the secrets are; unset for an MCP server.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub project_id: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub project_name: ::std::option::Option<::std::string::String>,
+        ///Why, in the words of the user or agent that asked.
+        pub reason: ::std::string::String,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub server: ::std::option::Option<RequestedServer>,
+        pub state: AccessRequestState,
+        ///The user it is for (public id), or whose agent asked. Unset for an agent that belongs to no user.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub user_id: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub user_name: ::std::option::Option<::std::string::String>,
+    }
+    ///`AccessRequestState`
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum AccessRequestState {
+        #[serde(rename = "draft")]
+        Draft,
+        #[serde(rename = "open")]
+        Open,
+        #[serde(rename = "active")]
+        Active,
+        #[serde(rename = "ended")]
+        Ended,
+        #[serde(rename = "denied")]
+        Denied,
+        #[serde(rename = "withdrawn")]
+        Withdrawn,
+        #[serde(rename = "expired")]
+        Expired,
+    }
+    impl ::std::fmt::Display for AccessRequestState {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Draft => f.write_str("draft"),
+                Self::Open => f.write_str("open"),
+                Self::Active => f.write_str("active"),
+                Self::Ended => f.write_str("ended"),
+                Self::Denied => f.write_str("denied"),
+                Self::Withdrawn => f.write_str("withdrawn"),
+                Self::Expired => f.write_str("expired"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for AccessRequestState {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "draft" => Ok(Self::Draft),
+                "open" => Ok(Self::Open),
+                "active" => Ok(Self::Active),
+                "ended" => Ok(Self::Ended),
+                "denied" => Ok(Self::Denied),
+                "withdrawn" => Ok(Self::Withdrawn),
+                "expired" => Ok(Self::Expired),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for AccessRequestState {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for AccessRequestState {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///`AccountDeletion`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct AccountDeletion {
+        ///The account's email address: what `POST` asks to be typed.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub email: ::std::option::Option<::std::string::String>,
+        ///When the account is erased, once the user asked for it. Absent for an account that is not being deleted.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub erase_after: ::std::option::Option<::jiff::Timestamp>,
+        ///The user's company manages the account, so only its admins can remove it.
+        pub managed: bool,
+        ///Days the user has to undo it.
+        pub undo_days: i32,
+        ///The user's workspaces. None once the account is being deleted.
+        pub workspaces: ::std::vec::Vec<DeletionWorkspace>,
+    }
     ///One event of the user's account log.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct AccountEvent {
@@ -143,7 +450,10 @@ A user is named by public id.*/
         ///This event's SHA-256 chain digest, lowercase hex.
         pub digest: ::std::string::String,
         /**Static event code: `auth.sign_in`, `auth.sign_out`, `auth.email_code.sent`, `auth.email_code.passed`,
-`auth.email_code.failed`, `auth.email_code.switched`, `auth.identity_linked` or `auth.verify_failed`.*/
+`auth.email_code.failed`, `auth.email_code.switched`, `auth.authenticator.added`,
+`auth.authenticator.removed`, `auth.authenticator.passed`, `auth.authenticator.failed`, `auth.recovery_code.used`,
+`auth.device.added`, `auth.device.signed_out`, `auth.identity_linked`, `auth.verify_failed`,
+`account.deletion_requested`, `account.deletion_cancelled`, `account.suspended` or `account.reinstated`.*/
         pub kind: ::std::string::String,
         ///`ok`, or `denied` for a refused sign-in or a code that stopped working.
         pub outcome: ::std::string::String,
@@ -243,8 +553,23 @@ A user is named by public id.*/
     pub struct AgentApproval {
         pub agent_id: ::std::string::String,
         pub agent_name: ::std::string::String,
+        ///How many of them have.
+        pub approvals_given: i32,
+        ///How many users have to approve it before the call goes through.
+        pub approvals_needed: i32,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub approve_scope: ::std::option::Option<ApproveScope>,
+        /**Whether you may let this call through. The agent's own users may not where an owner or admin set a limit that
+asks first; they may still refuse.*/
+        pub can_approve: bool,
+        /**Whether it can be approved for a while (`rule`). A `DELETE` is approved one call at a time, and so are a push,
+cloud credentials for production and a call whose gateway did not say what it acts on.*/
+        pub can_approve_for_a_while: bool,
+        ///Whether it can be approved for this once (`call`). A connection to a database or an SSH server is approved for a while instead.
+        pub can_approve_once: bool,
+        /**Users or groups were chosen to approve agents' calls in an environment whose key it uses: they do, or an owner or
+admin, and not the agent's own users.*/
+        pub chosen_approvers: bool,
         pub created_at: ::jiff::Timestamp,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub decided_at: ::std::option::Option<::jiff::Timestamp>,
@@ -254,6 +579,7 @@ A user is named by public id.*/
         ///An open approval closes unanswered then.
         pub expires_at: ::jiff::Timestamp,
         pub id: ::std::string::String,
+        pub kind: ApprovalKind,
         ///An approval lets calls through until then; one call is used once (`spent_at`).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub pass_until: ::std::option::Option<::jiff::Timestamp>,
@@ -347,7 +673,8 @@ it is not blocked.*/
     pub struct AgentEnrollment {
         pub agent: Agent,
         /**Exchange at `POST /v1/agent-tokens`. Shown only in this response; only its Argon2id
-hash is stored, so it cannot be read back. Not a vault secret.*/
+hash is stored, so it cannot be read back. Not a vault secret. Empty when the agent was registered with
+`with_enrollment_secret: false`.*/
         pub enrollment_secret: crate::Sensitive,
     }
     /**A grant: the agent may use the named secret in `mode` until `expires_at`. Names and ids
@@ -366,6 +693,12 @@ only; never the value.*/
         pub scope: ::std::option::Option<GrantScope>,
         pub secret_id: ::std::string::String,
         pub secret_name: ::std::string::String,
+    }
+    ///Whether every member's desktop app keeps agent hooks on.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct AgentHooks {
+        pub required: bool,
     }
     ///Whose agent it is (agent data model v2, DM-1).
     #[derive(
@@ -430,8 +763,17 @@ only; never the value.*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
     pub struct AgentLimits {
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub cloud: ::std::option::Option<LimitEffect>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub databases: ::std::option::Option<LimitEffect>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub git: ::std::option::Option<LimitGit>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub mcp: ::std::option::Option<LimitMcp>,
         pub rules: ::std::vec::Vec<LimitRule>,
-        ///Always 1.
+        /**2, or 1 for a document of rules alone (no other version is taken): with any rule set, version 1 refuses Git,
+databases, cloud credentials and MCP servers.*/
         pub v: i32,
     }
     ///What an agent gets on every server, by slug.
@@ -485,6 +827,9 @@ suspension, a security quarantine.*/
         pub items: ::std::vec::Vec<AgentProfile>,
         ///Whether addresses and User-Agents are shown to this reader (workspace owners and admins).
         pub network: bool,
+        ///The `cursor` of the next page; absent on the last one.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub next: ::std::option::Option<::std::string::String>,
     }
     /**An agent's relay use of every secret of one environment, or of every environment of a project, secrets added
 later included.*/
@@ -515,23 +860,24 @@ later included.*/
     pub struct AgentScopeGrantList {
         pub items: ::std::vec::Vec<AgentScopeGrant>,
     }
-    /**One agent session: one connection, from the sign-in or token that opened it through every refresh. Live, or ended
-in the last day.*/
+    /**One agent session: one conversation of the agent, however often it signed in or started again. Live, or ended in the
+last day.*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct AgentSession {
         pub agent_id: ::std::string::String,
         pub agent_name: ::std::string::String,
+        /**It is live, but its agent (or its person's agents) is blocked for now: the gateway refuses it until the block
+ends.*/
+        pub blocked: bool,
         ///Calls the gateway counted in this session.
         pub calls: i64,
-        /**How the agent proved who it is for this connection: `secret`, `oauth`, `workload`, `platform` or
-`public_key`. `null` for a session the gateway saw before its token was recorded.*/
+        /**The agent's own id of the conversation, the same as in its recordings. `null` when the agent did not say it:
+then this is what it did with one token.*/
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
-        pub credential_kind: ::std::option::Option<::std::string::String>,
-        ///When it was revoked, or when its token expired; `null` while live.
+        pub conversation: ::std::option::Option<::std::string::String>,
+        ///When it was revoked, or last used when it is not live any more; `null` while live.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub ended_at: ::std::option::Option<::jiff::Timestamp>,
-        ///When the session's newest token expires; a refresh moves it on.
-        pub expires_at: ::jiff::Timestamp,
         ///The session's public id (`se_` and 14 characters).
         pub id: ::std::string::String,
         /**The caller's address on the last call. `null` unless the reader is a workspace owner or
@@ -679,6 +1025,190 @@ credential for the gateway only.*/
     pub struct AnnouncementsSeen {
         pub seen_at: ::jiff::Timestamp,
     }
+    ///An API key, without its text.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct ApiKey {
+        /**The most it may do in each area, by area name; an area left out is closed to it. A service account's key has the
+access of its account.*/
+        pub access: ::std::collections::HashMap<
+            ::std::string::String,
+            ::std::string::String,
+        >,
+        ///It works in every project its user opens, new ones included.
+        pub all_projects: bool,
+        ///The addresses it may be used from; empty for any.
+        pub allowed_cidrs: ::std::vec::Vec<::std::string::String>,
+        pub created_at: ::jiff::Timestamp,
+        pub expires_at: ::jiff::Timestamp,
+        pub id: ::std::string::String,
+        ///Its last four characters.
+        pub last4: ::std::string::String,
+        ///When it was last used, to the minute. Absent for one that never was.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub last_used_at: ::std::option::Option<::jiff::Timestamp>,
+        ///The address it was last used from.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub last_used_ip: ::std::option::Option<::std::string::String>,
+        pub name: ::std::string::String,
+        ///What the key starts with: `lsuk_` for a user's, `lssk_` for a service account's.
+        pub prefix: ::std::string::String,
+        ///The projects it works in when `all_projects` is false.
+        pub project_ids: ::std::vec::Vec<::std::string::String>,
+        /**A service account's key may read, in production environments too, the secrets its account was given. Always
+`false` for a user's key, which reads no secret anywhere.*/
+        pub reads_production: bool,
+        ///The key that takes its place, when it was replaced.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub replaced_by: ::std::option::Option<::std::string::String>,
+        ///The service account it acts as. Absent for a user's key.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub service_account_id: ::std::option::Option<::std::string::String>,
+        pub state: ApiKeyState,
+        ///The user it acts as. Absent for a service account's key.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub user_id: ::std::option::Option<::std::string::String>,
+    }
+    ///The workspace's rules for its users' API keys.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct ApiKeySettings {
+        ///Users may make keys, and the ones they have work.
+        pub enabled: bool,
+        ///The longest a new key may last, in days.
+        pub max_days: i32,
+        ///The values `max_days` may have.
+        pub max_days_presets: ::std::vec::Vec<i32>,
+        ///Keys one user may have at a time.
+        pub max_per_user: i64,
+        /**For each of `max_days_presets`, how many keys that work now `shorten_existing` would make end sooner. Empty for
+who may not set the rules.*/
+        pub outlasting: ::std::vec::Vec<Outlasting>,
+    }
+    ///Whether a key works.
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum ApiKeyState {
+        #[serde(rename = "active")]
+        Active,
+        #[serde(rename = "expired")]
+        Expired,
+        #[serde(rename = "revoked")]
+        Revoked,
+    }
+    impl ::std::fmt::Display for ApiKeyState {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Active => f.write_str("active"),
+                Self::Expired => f.write_str("expired"),
+                Self::Revoked => f.write_str("revoked"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for ApiKeyState {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "active" => Ok(Self::Active),
+                "expired" => Ok(Self::Expired),
+                "revoked" => Ok(Self::Revoked),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for ApiKeyState {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for ApiKeyState {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///What an approval is about.
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum ApprovalKind {
+        #[serde(rename = "http")]
+        Http,
+        #[serde(rename = "git_push")]
+        GitPush,
+        #[serde(rename = "database")]
+        Database,
+        #[serde(rename = "cloud_credentials")]
+        CloudCredentials,
+        #[serde(rename = "ssh")]
+        Ssh,
+    }
+    impl ::std::fmt::Display for ApprovalKind {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Http => f.write_str("http"),
+                Self::GitPush => f.write_str("git_push"),
+                Self::Database => f.write_str("database"),
+                Self::CloudCredentials => f.write_str("cloud_credentials"),
+                Self::Ssh => f.write_str("ssh"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for ApprovalKind {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "http" => Ok(Self::Http),
+                "git_push" => Ok(Self::GitPush),
+                "database" => Ok(Self::Database),
+                "cloud_credentials" => Ok(Self::CloudCredentials),
+                "ssh" => Ok(Self::Ssh),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for ApprovalKind {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for ApprovalKind {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
     ///`ApprovalState`
     #[derive(
         ::serde::Deserialize,
@@ -701,8 +1231,6 @@ credential for the gateway only.*/
         Denied,
         #[serde(rename = "expired")]
         Expired,
-        #[serde(rename = "withdrawn")]
-        Withdrawn,
     }
     impl ::std::fmt::Display for ApprovalState {
         fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -711,7 +1239,6 @@ credential for the gateway only.*/
                 Self::Approved => f.write_str("approved"),
                 Self::Denied => f.write_str("denied"),
                 Self::Expired => f.write_str("expired"),
-                Self::Withdrawn => f.write_str("withdrawn"),
             }
         }
     }
@@ -725,7 +1252,6 @@ credential for the gateway only.*/
                 "approved" => Ok(Self::Approved),
                 "denied" => Ok(Self::Denied),
                 "expired" => Ok(Self::Expired),
-                "withdrawn" => Ok(Self::Withdrawn),
                 _ => Err("invalid value".into()),
             }
         }
@@ -753,6 +1279,9 @@ credential for the gateway only.*/
         ///For `rule`: 1 to 24 hours (default 1).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub hours: ::std::option::Option<i32>,
+        ///For `rule`, instead of `hours`: 15 to 1440 minutes.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub minutes: ::std::option::Option<i32>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub note: ::std::option::Option<ApproveInputNote>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -904,7 +1433,7 @@ ML-DSA-65 (3373 bytes) for a post-quantum key.*/
     ///One audit event.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct AuditEvent {
-        /**`agent:<id>`, `user:<id>` or `service:<code>`. A user is named by public id, as is every id of a kind the API
+        /**`agent:<id>`, `user:<id>`, `serviceaccount:<id>` or `service:<code>`. A user is named by public id, as is every id of a kind the API
 names by public id (an id of a row that is gone, or no longer visible, reads `unknown`).*/
         pub actor: ::std::string::String,
         pub at: ::jiff::Timestamp,
@@ -986,6 +1515,14 @@ signed within the page. The lines name rows by the ledger's own ids, which the d
         ///Set when the chain ends before the latest checkpoint.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub truncated_at: ::std::option::Option<i64>,
+    }
+    ///A new authenticator, not on yet. No `Debug`: it holds the secret.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct AuthenticatorSetup {
+        ///What the QR code says (`otpauth://totp/...`). Shown once.
+        pub otpauth_uri: ::std::string::String,
+        ///The setup key to type into an app that cannot read the QR code (base32). Shown once.
+        pub setup_key: ::std::string::String,
     }
     ///A certificate authority. Its key is never here; its certificate is public.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -1352,7 +1889,7 @@ issuer (RFC 9207).*/
     pub struct AwsRoleSetup {
         ///Whether this install's gateway can assume a role: without a principal the role sign-in is not offered.
         pub available: bool,
-        ///The external id the role requires: this workspace's public id.
+        ///The external id the role requires: this workspace's public id, or a cloud role's own.
         pub external_id: ::std::string::String,
         ///The AWS identity the role trusts (an IAM role or user ARN, or an account id).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -1362,6 +1899,20 @@ issuer (RFC 9207).*/
         ///The template's published URL, for the AWS console's quick-create page.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub template_url: ::std::option::Option<::std::string::String>,
+    }
+    ///The role to try.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct AwsRoleTest {
+        pub region: ::std::string::String,
+        ///`arn:aws:iam::<account>:role/<name>`.
+        pub role_arn: ::std::string::String,
+    }
+    ///The gateway assumed the role.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct AwsRoleTested {
+        ///The AWS account it reached.
+        pub account_id: ::std::string::String,
     }
     ///What a binding lets the gateway do.
     #[derive(
@@ -1385,6 +1936,10 @@ issuer (RFC 9207).*/
         Pg,
         #[serde(rename = "aws")]
         Aws,
+        #[serde(rename = "gcp")]
+        Gcp,
+        #[serde(rename = "ssh")]
+        Ssh,
         #[serde(rename = "mcp")]
         Mcp,
     }
@@ -1395,6 +1950,8 @@ issuer (RFC 9207).*/
                 Self::Git => f.write_str("git"),
                 Self::Pg => f.write_str("pg"),
                 Self::Aws => f.write_str("aws"),
+                Self::Gcp => f.write_str("gcp"),
+                Self::Ssh => f.write_str("ssh"),
                 Self::Mcp => f.write_str("mcp"),
             }
         }
@@ -1409,6 +1966,8 @@ issuer (RFC 9207).*/
                 "git" => Ok(Self::Git),
                 "pg" => Ok(Self::Pg),
                 "aws" => Ok(Self::Aws),
+                "gcp" => Ok(Self::Gcp),
+                "ssh" => Ok(Self::Ssh),
                 "mcp" => Ok(Self::Mcp),
                 _ => Err("invalid value".into()),
             }
@@ -1512,19 +2071,20 @@ issuer (RFC 9207).*/
         ///`http`: the header the secret is injected into (never its value or template).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub header: ::std::option::Option<::std::string::String>,
-        ///`pg`, `git`: the upstream host.
+        ///`pg`, `git`, `ssh`: the upstream host.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub host: ::std::option::Option<::std::string::String>,
         pub kind: BindingKind,
         ///`aws`: the longest vended session, in seconds.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub max_duration_secs: ::std::option::Option<i32>,
-        ///Display name: the database name (`pg`), the origin or host (`http`, `git`), the role (`aws`).
+        /**Display name: the database name (`pg`), the origin or host (`http`, `git`), the role (`aws`), the
+identity provider (`gcp`), the user and server (`ssh`).*/
         pub name: ::std::string::String,
         ///`http`: the exact upstream origin.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub origin: ::std::option::Option<::std::string::String>,
-        ///`pg`: the upstream port.
+        ///`pg`, `ssh`: the upstream port.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub port: ::std::option::Option<i32>,
         ///`aws`: the region.
@@ -1533,7 +2093,7 @@ issuer (RFC 9207).*/
         ///`git`: `owner` or `owner/repo`.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub repo: ::std::option::Option<::std::string::String>,
-        ///`aws`: the role ARN.
+        ///`aws`: the role ARN; `gcp`: the service account.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub role: ::std::option::Option<::std::string::String>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -1541,7 +2101,7 @@ issuer (RFC 9207).*/
         ///`mcp`: the per-tool rules, in name order. Refused on every other kind.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub tools: ::std::option::Option<::std::vec::Vec<ToolRule>>,
-        ///`pg`: the bound database user.
+        ///`pg`: the bound database user; `ssh`: the user on the server.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub user: ::std::option::Option<::std::string::String>,
         ///`aws`: whether short-lived credentials may be vended.
@@ -1700,15 +2260,115 @@ issuer (RFC 9207).*/
         ///The person who authorized the app; they, or an owner or admin, decide.
         pub user_id: ::std::string::String,
     }
+    ///What the body of a held relay call says, as the gateway shows it.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct CallBody {
+        ///The whole body's size in bytes.
+        pub bytes: i64,
+        ///Something was cut out of the text.
+        pub redacted: bool,
+        /**The body as text, with anything named or shaped like a credential cut out (`[REDACTED]`); absent when the body
+is not text.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub text: ::std::option::Option<CallBodyText>,
+        ///The text is only the start of the body.
+        pub truncated: bool,
+    }
+    /**The body as text, with anything named or shaped like a credential cut out (`[REDACTED]`); absent when the body
+is not text.*/
+    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+    #[serde(transparent)]
+    pub struct CallBodyText(::std::string::String);
+    impl ::std::ops::Deref for CallBodyText {
+        type Target = ::std::string::String;
+        fn deref(&self) -> &::std::string::String {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<CallBodyText> for ::std::string::String {
+        fn from(value: CallBodyText) -> Self {
+            value.0
+        }
+    }
+    impl ::std::str::FromStr for CallBodyText {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value)
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for CallBodyText {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            if value.chars().count() > 4096usize {
+                return Err("longer than 4096 characters".into());
+            }
+            Ok(Self(value.to_string()))
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for CallBodyText {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value.as_str())
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for CallBodyText {
+        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+        where
+            D: ::serde::Deserializer<'de>,
+        {
+            ::std::convert::TryFrom::try_from(
+                    ::std::string::String::deserialize(deserializer)?,
+                )
+                .map_err(|e: self::error::ConversionError| {
+                    <D::Error as ::serde::de::Error>::custom(e.to_string())
+                })
+        }
+    }
+    ///One header an agent sends with a held relay call.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct CallHeader {
+        ///Lower case.
+        pub name: ::std::string::String,
+        ///The value, or `[REDACTED]` where it is named or shaped like a credential.
+        pub text: ::std::string::String,
+        ///The value is only its start.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub truncated: ::std::option::Option<bool>,
+    }
     ///What the person deciding sees of a held relay call.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
     pub struct CallPreview {
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub action: ::std::option::Option<HeldAction>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub body: ::std::option::Option<CallBody>,
+        /**The headers the agent sends, by name; an approval of the call covers them. Those that only say who is calling
+or how to answer (`User-Agent`, `Accept`, `Accept-Language`, `Idempotency-Key`, `X-Request-Id`, `Traceparent`,
+`Tracestate`) are not covered and not listed. Empty once the approval is no longer open.*/
+        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+        pub headers: ::std::vec::Vec<CallHeader>,
+        ///The call has more headers than are listed.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub headers_truncated: ::std::option::Option<bool>,
         pub host: CallPreviewHost,
-        ///Upper case.
+        ///Upper case. `PUSH`, `CONNECT` and `ASSUME` for a push, a database or SSH server, and cloud credentials.
         pub method: CallPreviewMethod,
-        ///The path only: no query.
+        ///The path only, with anything shaped like a credential cut out.
         pub path: CallPreviewPath,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub query: ::std::option::Option<CallQuery>,
+        ///The host or path is only its start.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub truncated: ::std::option::Option<bool>,
     }
     ///`CallPreviewHost`
     #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -1765,7 +2425,7 @@ issuer (RFC 9207).*/
                 })
         }
     }
-    ///Upper case.
+    ///Upper case. `PUSH`, `CONNECT` and `ASSUME` for a push, a database or SSH server, and cloud credentials.
     #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
     #[serde(transparent)]
     pub struct CallPreviewMethod(::std::string::String);
@@ -1820,7 +2480,7 @@ issuer (RFC 9207).*/
                 })
         }
     }
-    ///The path only: no query.
+    ///The path only, with anything shaped like a credential cut out.
     #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
     #[serde(transparent)]
     pub struct CallPreviewPath(::std::string::String);
@@ -1874,6 +2534,83 @@ issuer (RFC 9207).*/
                     <D::Error as ::serde::de::Error>::custom(e.to_string())
                 })
         }
+    }
+    ///What the query of a held relay call says, as the gateway shows it.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct CallQuery {
+        ///Something was cut out of the text.
+        pub redacted: bool,
+        /**A `name=value` line for each parameter, decoded, with anything named or shaped like a credential cut out
+(`[REDACTED]`).*/
+        pub text: CallQueryText,
+        ///The text is only the start of the query.
+        pub truncated: bool,
+    }
+    /**A `name=value` line for each parameter, decoded, with anything named or shaped like a credential cut out
+(`[REDACTED]`).*/
+    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+    #[serde(transparent)]
+    pub struct CallQueryText(::std::string::String);
+    impl ::std::ops::Deref for CallQueryText {
+        type Target = ::std::string::String;
+        fn deref(&self) -> &::std::string::String {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<CallQueryText> for ::std::string::String {
+        fn from(value: CallQueryText) -> Self {
+            value.0
+        }
+    }
+    impl ::std::str::FromStr for CallQueryText {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value)
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for CallQueryText {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            if value.chars().count() > 2048usize {
+                return Err("longer than 2048 characters".into());
+            }
+            Ok(Self(value.to_string()))
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for CallQueryText {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value.as_str())
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for CallQueryText {
+        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+        where
+            D: ::serde::Deserializer<'de>,
+        {
+            ::std::convert::TryFrom::try_from(
+                    ::std::string::String::deserialize(deserializer)?,
+                )
+                .map_err(|e: self::error::ConversionError| {
+                    <D::Error as ::serde::de::Error>::custom(e.to_string())
+                })
+        }
+    }
+    ///What the caller may do across the workspace.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct CallerPermissions {
+        /**The keys of the permissions the caller holds, such as `audit.view`, by their role and what their token allows.
+What they may do in a project, and with what is their own, is not in the list.*/
+        pub permissions: ::std::vec::Vec<::std::string::String>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub role: ::std::option::Option<OrgRole>,
     }
     ///The directory's groups, in the order the console lists them.
     #[derive(
@@ -2047,6 +2784,25 @@ issuer (RFC 9207).*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub token_endpoint_auth_method: ::std::option::Option<::std::string::String>,
     }
+    ///`Comparison`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct Comparison {
+        pub environments: ::std::vec::Vec<EnvironmentComparison>,
+    }
+    ///`ComparisonPatch`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+    #[serde(deny_unknown_fields)]
+    pub struct ComparisonPatch {
+        ///Project admins only.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub compared: ::std::option::Option<bool>,
+        ///Secrets it should have after all.
+        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+        pub needed: ::std::vec::Vec<::std::string::String>,
+        ///Secrets this environment does without on purpose. A name no secret of the project has is left out.
+        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+        pub not_needed: ::std::vec::Vec<::std::string::String>,
+    }
     ///One claim test as shown to callers: `pattern` ends in `*` for a prefix match.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct ConditionView {
@@ -2083,10 +2839,12 @@ were checked.*/
         >,
         pub id: ::std::string::String,
         pub name: ::std::string::String,
-        pub project_id: ::std::string::String,
+        ///The project it belongs to; `null` for a connection of the workspace, which owners and admins manage.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub project_id: ::std::option::Option<::std::string::String>,
         pub provider: ::std::string::String,
         /**The other projects whose syncs may use it (its home is `project_id`). Only the home project's managers change
-or remove the connection.*/
+or remove the connection; with no home, workspace owners and admins do.*/
         pub shared_with: ::std::vec::Vec<::std::string::String>,
         ///Whether the gateway can still sign in with it: `ok`, `failing` (see `status_reason`) or `unchecked`.
         pub status: ::std::string::String,
@@ -2126,12 +2884,6 @@ on the connection.*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
     #[serde(deny_unknown_fields)]
     pub struct ConnectionUpdate {
-        /**As for a new connection. Without it, a provider that checks on a target is checked on the scope of the
-connection's oldest sync.*/
-        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-        pub check_scope: ::std::option::Option<
-            ::std::collections::HashMap<::std::string::String, ::std::string::String>,
-        >,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub config: ::std::option::Option<
             ::std::collections::HashMap<::std::string::String, ::std::string::String>,
@@ -2159,7 +2911,7 @@ connection's oldest sync.*/
     ///`ConsentArea`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct ConsentArea {
-        ///`projects`, `secrets`, `agent_access` or `audit_log`.
+        ///`projects`, `secrets`, `agent_access`, `agent_setup`, `users` or `audit_log`.
         pub area: ::std::string::String,
         ///The levels the person's role can authorize, `none` first.
         pub levels: ::std::vec::Vec<::std::string::String>,
@@ -2193,6 +2945,13 @@ connection's oldest sync.*/
         pub id: ::std::string::String,
         pub name: ::std::string::String,
     }
+    ///The answer that shows a key, once. No `Debug`.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct CreatedApiKey {
+        pub api_key: ApiKey,
+        ///The key itself. Shown only in this answer; only its SHA-256 is stored, so it cannot be read back.
+        pub key: crate::Sensitive,
+    }
     /**One sign-in field of a connection: a token typed in and sealed in the browser, a secret of the project, or a plain
 value for a field that is not secret.*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
@@ -2208,6 +2967,27 @@ value for a field that is not secret.*/
         ///The field itself, for a field that is not secret (a user name, an account id).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub text: ::std::option::Option<::std::string::String>,
+    }
+    ///What the saved user of a database may do, as the database says it.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct DatabaseAccount {
+        ///May switch to a role that is a superuser. The `query_database` tool does not refuse it.
+        pub become_superuser: bool,
+        ///Row-level security does not hold it back.
+        pub bypass_rls: bool,
+        ///May make databases.
+        pub create_db: bool,
+        ///May make users and change their rights.
+        pub create_role: bool,
+        ///Tables and views it can read, at least one column of each.
+        pub readable: i64,
+        pub replication: bool,
+        ///May read or write the server's files or run its programs.
+        pub server_files: bool,
+        ///The user is itself a superuser. The `query_database` tool refuses it.
+        pub superuser: bool,
+        ///Tables and views it can change, or owns.
+        pub writable: i64,
     }
     ///One environment a new project starts with.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -2226,6 +3006,49 @@ value for a field that is not secret.*/
     pub struct DefaultWorkspace {
         ///The workspace's public id (`org_...`). The user must be a member of it.
         pub workspace: ::std::string::String,
+    }
+    ///`DeleteAccount`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct DeleteAccount {
+        ///The account's email address, or `delete my account` for one that has none.
+        pub confirm: ::std::string::String,
+    }
+    ///A workspace the user owned that can still be brought back.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct DeletedOrg {
+        pub deleted_at: ::jiff::Timestamp,
+        ///When it is erased for good.
+        pub erase_after: ::jiff::Timestamp,
+        ///The workspace's public id.
+        pub id: ::std::string::String,
+        pub name: ::std::string::String,
+    }
+    ///`DeletedOrgList`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct DeletedOrgList {
+        ///The one erased first, first.
+        pub items: ::std::vec::Vec<DeletedOrg>,
+    }
+    ///`DeletionScheduled`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct DeletionScheduled {
+        ///When the account is erased. Signing in before then can undo it.
+        pub erase_after: ::jiff::Timestamp,
+    }
+    ///`DeletionWorkspace`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct DeletionWorkspace {
+        ///Public id of the workspace.
+        pub id: ::std::string::String,
+        pub name: ::std::string::String,
+        ///Its members other than the user.
+        pub other_members: i64,
+        pub outcome: WorkspaceFate,
+        ///Why it cannot be deleted now, when `outcome` is `kept`.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub reason: ::std::option::Option<::std::string::String>,
+        pub secret_count: i64,
     }
     ///A person's no.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
@@ -2289,6 +3112,38 @@ value for a field that is not secret.*/
                 })
         }
     }
+    ///A browser the user signed in from.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct Device {
+        ///Name of the browser, such as `Chrome`. Absent when it is not known.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub browser: ::std::option::Option<::std::string::String>,
+        ///This request came from it.
+        pub current: bool,
+        pub first_seen_at: ::jiff::Timestamp,
+        ///Public id of the device.
+        pub id: ::std::string::String,
+        ///The address it was last seen at.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub ip: ::std::option::Option<::std::string::String>,
+        ///`computer`, `phone`, `tablet` or `unknown`. More may be added: show one you do not know as `unknown`.
+        pub kind: ::std::string::String,
+        pub last_seen_at: ::jiff::Timestamp,
+        ///Roughly where that address is, where this Locksmith can tell.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub location: ::std::option::Option<::std::string::String>,
+        ///Name of the operating system, such as `macOS`. Absent when it is not known.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub os: ::std::option::Option<::std::string::String>,
+        ///It has a live session now.
+        pub signed_in: bool,
+    }
+    ///`DeviceList`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct DeviceList {
+        ///The device in use, then the other signed-in ones, then the rest; the last seen first in each.
+        pub items: ::std::vec::Vec<Device>,
+    }
     ///One log event, redacted, with OpenTelemetry's field names.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct DiagnosticLog {
@@ -2333,7 +3188,7 @@ true while the org's newest email delivery ended `failed` (N1 decision 7).*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
     pub struct EnteredCode {
-        ///The 6 digits from the email. Spaces and dashes are ignored.
+        ///The 6 digits from the email or the authenticator app, or a recovery code. Spaces and dashes are ignored.
         pub code: crate::Sensitive,
     }
     ///A workspace's plan and what it includes.
@@ -2370,6 +3225,7 @@ true while the org's newest email delivery ended `failed` (N1 decision 7).*/
     ///`Environment`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct Environment {
+        pub agent_limits: EnvironmentAgentLimits,
         pub created_at: ::jiff::Timestamp,
         pub description: ::std::string::String,
         pub id: ::std::string::String,
@@ -2377,21 +3233,332 @@ true while the org's newest email delivery ended `failed` (N1 decision 7).*/
         ///Tagged production: guarded in the console. Not tied to the environment's name or place.
         pub production: bool,
         pub project_id: ::std::string::String,
+        ///Changes to its secrets wait for approval.
+        pub require_approval: bool,
         /**Restricted: only the workspace's owners and admins, the project's admins and those
 granted it reach its secrets (PK-3).*/
         pub restricted: bool,
         pub updated_at: ::jiff::Timestamp,
+    }
+    ///What agents may do without asking with an environment's secrets.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct EnvironmentAgentLimits {
+        ///They hold for agent identities too, not only for users' agents.
+        pub agent_identities: bool,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub limits: ::std::option::Option<AgentLimits>,
+    }
+    ///How one environment takes part in the comparison.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct EnvironmentComparison {
+        ///`false`: left out, because its secrets are its own.
+        pub compared: bool,
+        pub environment_id: ::std::string::String,
+        ///Names of the project's secrets it does without on purpose, sorted. One it has all the same is simply there.
+        pub not_needed: ::std::vec::Vec<::std::string::String>,
     }
     ///`PATCH` body of an environment: name, description and the production tag.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
     #[serde(deny_unknown_fields)]
     pub struct EnvironmentPatch {
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub agent_limits: ::std::option::Option<EnvironmentAgentLimits>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub description: ::std::option::Option<::std::string::String>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub name: ::std::option::Option<::std::string::String>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub production: ::std::option::Option<bool>,
+        /**`false` stops asking for approval of changes to its secrets (workspace owners and admins). Asking for it is not
+part of this build: `true` is refused unless it is on already.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub require_approval: ::std::option::Option<bool>,
+    }
+    ///A secret with no value to export.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct ExportLeftOut {
+        pub environment: ::std::string::String,
+        pub name: ::std::string::String,
+        pub project: ::std::string::String,
+        ///`no_value` (none was saved yet), `cloud_role` or `dynamic` (Locksmith stores no value for these).
+        pub reason: ::std::string::String,
+    }
+    ///`ExportState`
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum ExportState {
+        #[serde(rename = "waiting")]
+        Waiting,
+        #[serde(rename = "approved")]
+        Approved,
+        #[serde(rename = "denied")]
+        Denied,
+        #[serde(rename = "expired")]
+        Expired,
+    }
+    impl ::std::fmt::Display for ExportState {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Waiting => f.write_str("waiting"),
+                Self::Approved => f.write_str("approved"),
+                Self::Denied => f.write_str("denied"),
+                Self::Expired => f.write_str("expired"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for ExportState {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "waiting" => Ok(Self::Waiting),
+                "approved" => Ok(Self::Approved),
+                "denied" => Ok(Self::Denied),
+                "expired" => Ok(Self::Expired),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for ExportState {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for ExportState {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///One secret's newest value. Only the command that asked can open it.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct ExportedSecret {
+        ///What the value is bound to, for the envelope. Not a public id.
+        pub bind_ref: ::std::string::String,
+        pub ciphertext: crate::Sensitive,
+        pub environment: ::std::string::String,
+        pub name: ::std::string::String,
+        pub project: ::std::string::String,
+        pub version: i32,
+        ///The value's data key, sealed to the export's public key.
+        pub wrapped_dek: crate::Sensitive,
+    }
+    ///How sure `smith scan` is that it found a live secret.
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum FindingConfidence {
+        #[serde(rename = "high")]
+        High,
+        #[serde(rename = "medium")]
+        Medium,
+        #[serde(rename = "low")]
+        Low,
+    }
+    impl ::std::fmt::Display for FindingConfidence {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::High => f.write_str("high"),
+                Self::Medium => f.write_str("medium"),
+                Self::Low => f.write_str("low"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for FindingConfidence {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "high" => Ok(Self::High),
+                "medium" => Ok(Self::Medium),
+                "low" => Ok(Self::Low),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for FindingConfidence {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for FindingConfidence {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///What a user makes of a finding.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct FindingDecision {
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub reason: ::std::option::Option<FindingReason>,
+        pub state: FindingState,
+    }
+    ///`FindingReason`
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum FindingReason {
+        #[serde(rename = "rotated")]
+        Rotated,
+        #[serde(rename = "revoked")]
+        Revoked,
+        #[serde(rename = "test_data")]
+        TestData,
+        #[serde(rename = "example")]
+        Example,
+        #[serde(rename = "wrong_match")]
+        WrongMatch,
+    }
+    impl ::std::fmt::Display for FindingReason {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Rotated => f.write_str("rotated"),
+                Self::Revoked => f.write_str("revoked"),
+                Self::TestData => f.write_str("test_data"),
+                Self::Example => f.write_str("example"),
+                Self::WrongMatch => f.write_str("wrong_match"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for FindingReason {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "rotated" => Ok(Self::Rotated),
+                "revoked" => Ok(Self::Revoked),
+                "test_data" => Ok(Self::TestData),
+                "example" => Ok(Self::Example),
+                "wrong_match" => Ok(Self::WrongMatch),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for FindingReason {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for FindingReason {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///`FindingState`
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum FindingState {
+        #[serde(rename = "open")]
+        Open,
+        #[serde(rename = "resolved")]
+        Resolved,
+        #[serde(rename = "not_a_secret")]
+        NotASecret,
+    }
+    impl ::std::fmt::Display for FindingState {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Open => f.write_str("open"),
+                Self::Resolved => f.write_str("resolved"),
+                Self::NotASecret => f.write_str("not_a_secret"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for FindingState {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "open" => Ok(Self::Open),
+                "resolved" => Ok(Self::Resolved),
+                "not_a_secret" => Ok(Self::NotASecret),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for FindingState {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for FindingState {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///The app's first code. No `Debug`: it is a credential while it is live.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct FirstCode {
+        ///The 6 digits the app shows.
+        pub code: crate::Sensitive,
     }
     ///One flag's answer.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -2413,6 +3580,27 @@ or could not be evaluated).*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct FlagsResponse {
         pub flags: ::std::collections::HashMap<::std::string::String, FlagValue>,
+    }
+    ///A key somebody found. No `Debug`.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct FoundApiKey {
+        ///The whole key.
+        pub key: crate::Sensitive,
+    }
+    ///A stored secret whose value was found. Never the value.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct FoundSecret {
+        ///Whether that is the secret's current version.
+        pub current: bool,
+        pub environment: ::std::string::String,
+        pub environment_id: ::std::string::String,
+        pub name: ::std::string::String,
+        pub project: ::std::string::String,
+        pub project_id: ::std::string::String,
+        pub secret_id: ::std::string::String,
+        ///The newest version with this value.
+        pub version: i32,
     }
     ///`GatewayBinding`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -2449,6 +3637,12 @@ or could not be evaluated).*/
         Git,
         #[serde(rename = "aws")]
         Aws,
+        #[serde(rename = "gcp")]
+        Gcp,
+        #[serde(rename = "ssh")]
+        Ssh,
+        #[serde(rename = "pg")]
+        Pg,
         #[serde(rename = "mcp")]
         Mcp,
     }
@@ -2458,6 +3652,9 @@ or could not be evaluated).*/
                 Self::Http => f.write_str("http"),
                 Self::Git => f.write_str("git"),
                 Self::Aws => f.write_str("aws"),
+                Self::Gcp => f.write_str("gcp"),
+                Self::Ssh => f.write_str("ssh"),
+                Self::Pg => f.write_str("pg"),
                 Self::Mcp => f.write_str("mcp"),
             }
         }
@@ -2471,6 +3668,9 @@ or could not be evaluated).*/
                 "http" => Ok(Self::Http),
                 "git" => Ok(Self::Git),
                 "aws" => Ok(Self::Aws),
+                "gcp" => Ok(Self::Gcp),
+                "ssh" => Ok(Self::Ssh),
+                "pg" => Ok(Self::Pg),
                 "mcp" => Ok(Self::Mcp),
                 _ => Err("invalid value".into()),
             }
@@ -2496,6 +3696,9 @@ or could not be evaluated).*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct GatewayBindingList {
         pub items: ::std::vec::Vec<GatewayBinding>,
+        ///The `cursor` of the next page; absent on the last one.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub next: ::std::option::Option<::std::string::String>,
     }
     ///A replacement: the kind is fixed when the binding is made.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -2561,6 +3764,177 @@ or could not be evaluated).*/
                 })
         }
     }
+    ///What a Google Cloud project must trust.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct GcpAccessSetup {
+        ///Whether Google can reach this install's gateway to check its tokens: it reads `https` addresses only.
+        pub available: bool,
+        ///The provider's issuer URI: this workspace's address at the gateway.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub issuer: ::std::option::Option<::std::string::String>,
+        ///The subject of the tokens: this cloud role's own id. Give access to it alone, not to the whole pool.
+        pub subject: ::std::string::String,
+    }
+    ///The access to try.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct GcpAccessTest {
+        ///`projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`.
+        pub provider: ::std::string::String,
+        ///The service account agents act as; none when the subject has access itself.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub service_account: ::std::option::Option<::std::string::String>,
+    }
+    ///The gateway signed in.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct GcpAccessTested {
+        ///The number of the Google Cloud project whose provider let it in.
+        pub project_number: ::std::string::String,
+    }
+    ///How to make the service account a connection signs in with.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct GcpServiceAccountSetup {
+        ///What the name of the customer's account must be: it ends with this workspace's suffix.
+        pub account_id: ::std::string::String,
+        ///Whether this install's gateway has a Google identity: without one this sign-in is not offered.
+        pub available: bool,
+        ///The service account that must hold the Service Account Token Creator role on the customer's account.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub principal: ::std::option::Option<::std::string::String>,
+    }
+    ///What a push does to a branch or tag.
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum GitChange {
+        #[serde(rename = "create")]
+        Create,
+        #[serde(rename = "update")]
+        Update,
+        #[serde(rename = "force")]
+        Force,
+        #[serde(rename = "delete")]
+        Delete,
+    }
+    impl ::std::fmt::Display for GitChange {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Create => f.write_str("create"),
+                Self::Update => f.write_str("update"),
+                Self::Force => f.write_str("force"),
+                Self::Delete => f.write_str("delete"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for GitChange {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "create" => Ok(Self::Create),
+                "update" => Ok(Self::Update),
+                "force" => Ok(Self::Force),
+                "delete" => Ok(Self::Delete),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for GitChange {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for GitChange {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///One branch or tag a push changes.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct GitUpdate {
+        pub change: GitChange,
+        ///The commit it moves to; absent when it is removed.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub new: ::std::option::Option<::std::string::String>,
+        ///The commit it is at; absent for a new one.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub old: ::std::option::Option<::std::string::String>,
+        ///`refs/heads/main`.
+        #[serde(rename = "ref")]
+        pub ref_: GitUpdateRef,
+    }
+    ///`refs/heads/main`.
+    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+    #[serde(transparent)]
+    pub struct GitUpdateRef(::std::string::String);
+    impl ::std::ops::Deref for GitUpdateRef {
+        type Target = ::std::string::String;
+        fn deref(&self) -> &::std::string::String {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<GitUpdateRef> for ::std::string::String {
+        fn from(value: GitUpdateRef) -> Self {
+            value.0
+        }
+    }
+    impl ::std::str::FromStr for GitUpdateRef {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value)
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for GitUpdateRef {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            if value.chars().count() > 255usize {
+                return Err("longer than 255 characters".into());
+            }
+            Ok(Self(value.to_string()))
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for GitUpdateRef {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value.as_str())
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for GitUpdateRef {
+        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+        where
+            D: ::serde::Deserializer<'de>,
+        {
+            ::std::convert::TryFrom::try_from(
+                    ::std::string::String::deserialize(deserializer)?,
+                )
+                .map_err(|e: self::error::ConversionError| {
+                    <D::Error as ::serde::de::Error>::custom(e.to_string())
+                })
+        }
+    }
     ///A setup started: open `start_url` in a popup and hand it `binding`.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct GithubAppSetupStarted {
@@ -2601,7 +3975,7 @@ URL.*/
         pub agent_grants: ::std::vec::Vec<AgentGrant>,
         ///Whole environments and projects given to agents (new or given again).
         pub scope_grants: ::std::vec::Vec<AgentScopeGrant>,
-        ///Agent and key pairs left as they were: the agent already held relay use of the key.
+        ///Agent and target pairs left as they were: the agent already held relay use of the key, or a grant of the environment or project that lasts longer than the caller could give.
         pub unchanged: i32,
     }
     ///What a grant's limits answer: its id and the limits now on it.
@@ -2755,11 +4129,272 @@ only), or every secret of every environment of a project (neither).*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub secret_id: ::std::option::Option<::std::string::String>,
     }
+    ///What a held action that is not an HTTP call does.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(tag = "kind")]
+    pub enum HeldAction {
+        #[serde(rename = "git_push")]
+        GitPush {
+            ///How many more branches and tags it changes.
+            #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+            more: ::std::option::Option<i32>,
+            ///What the push asks the Git server besides (`git push -o`).
+            #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+            options: ::std::vec::Vec<::std::string::String>,
+            ///The ones that remove something first.
+            updates: ::std::vec::Vec<GitUpdate>,
+        },
+        #[serde(rename = "database")]
+        Database {
+            database: HeldActionDatabase,
+            ///The database user the agent connects as; absent when one is made for the session.
+            #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+            role: ::std::option::Option<::std::string::String>,
+        },
+        #[serde(rename = "cloud_credentials")]
+        CloudCredentials {
+            ///What the credentials may do, a line each; empty: all that the role may.
+            #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+            allows: ::std::vec::Vec<::std::string::String>,
+            duration_secs: i32,
+            ///`aws`.
+            provider: HeldActionProvider,
+            #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+            region: ::std::option::Option<::std::string::String>,
+            role: HeldActionRole,
+        },
+        #[serde(rename = "ssh")]
+        Ssh {
+            port: i32,
+            ///The user on the server.
+            user: HeldActionUser,
+        },
+    }
+    ///`HeldActionDatabase`
+    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+    #[serde(transparent)]
+    pub struct HeldActionDatabase(::std::string::String);
+    impl ::std::ops::Deref for HeldActionDatabase {
+        type Target = ::std::string::String;
+        fn deref(&self) -> &::std::string::String {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<HeldActionDatabase> for ::std::string::String {
+        fn from(value: HeldActionDatabase) -> Self {
+            value.0
+        }
+    }
+    impl ::std::str::FromStr for HeldActionDatabase {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value)
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for HeldActionDatabase {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            if value.chars().count() > 255usize {
+                return Err("longer than 255 characters".into());
+            }
+            Ok(Self(value.to_string()))
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for HeldActionDatabase {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value.as_str())
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for HeldActionDatabase {
+        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+        where
+            D: ::serde::Deserializer<'de>,
+        {
+            ::std::convert::TryFrom::try_from(
+                    ::std::string::String::deserialize(deserializer)?,
+                )
+                .map_err(|e: self::error::ConversionError| {
+                    <D::Error as ::serde::de::Error>::custom(e.to_string())
+                })
+        }
+    }
+    ///`aws`.
+    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+    #[serde(transparent)]
+    pub struct HeldActionProvider(::std::string::String);
+    impl ::std::ops::Deref for HeldActionProvider {
+        type Target = ::std::string::String;
+        fn deref(&self) -> &::std::string::String {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<HeldActionProvider> for ::std::string::String {
+        fn from(value: HeldActionProvider) -> Self {
+            value.0
+        }
+    }
+    impl ::std::str::FromStr for HeldActionProvider {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value)
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for HeldActionProvider {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            if value.chars().count() > 16usize {
+                return Err("longer than 16 characters".into());
+            }
+            Ok(Self(value.to_string()))
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for HeldActionProvider {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value.as_str())
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for HeldActionProvider {
+        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+        where
+            D: ::serde::Deserializer<'de>,
+        {
+            ::std::convert::TryFrom::try_from(
+                    ::std::string::String::deserialize(deserializer)?,
+                )
+                .map_err(|e: self::error::ConversionError| {
+                    <D::Error as ::serde::de::Error>::custom(e.to_string())
+                })
+        }
+    }
+    ///`HeldActionRole`
+    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+    #[serde(transparent)]
+    pub struct HeldActionRole(::std::string::String);
+    impl ::std::ops::Deref for HeldActionRole {
+        type Target = ::std::string::String;
+        fn deref(&self) -> &::std::string::String {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<HeldActionRole> for ::std::string::String {
+        fn from(value: HeldActionRole) -> Self {
+            value.0
+        }
+    }
+    impl ::std::str::FromStr for HeldActionRole {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value)
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for HeldActionRole {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            if value.chars().count() > 512usize {
+                return Err("longer than 512 characters".into());
+            }
+            Ok(Self(value.to_string()))
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for HeldActionRole {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value.as_str())
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for HeldActionRole {
+        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+        where
+            D: ::serde::Deserializer<'de>,
+        {
+            ::std::convert::TryFrom::try_from(
+                    ::std::string::String::deserialize(deserializer)?,
+                )
+                .map_err(|e: self::error::ConversionError| {
+                    <D::Error as ::serde::de::Error>::custom(e.to_string())
+                })
+        }
+    }
+    ///The user on the server.
+    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+    #[serde(transparent)]
+    pub struct HeldActionUser(::std::string::String);
+    impl ::std::ops::Deref for HeldActionUser {
+        type Target = ::std::string::String;
+        fn deref(&self) -> &::std::string::String {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<HeldActionUser> for ::std::string::String {
+        fn from(value: HeldActionUser) -> Self {
+            value.0
+        }
+    }
+    impl ::std::str::FromStr for HeldActionUser {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value)
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for HeldActionUser {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            if value.chars().count() > 64usize {
+                return Err("longer than 64 characters".into());
+            }
+            Ok(Self(value.to_string()))
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for HeldActionUser {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value.as_str())
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for HeldActionUser {
+        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+        where
+            D: ::serde::Deserializer<'de>,
+        {
+            ::std::convert::TryFrom::try_from(
+                    ::std::string::String::deserialize(deserializer)?,
+                )
+                .map_err(|e: self::error::ConversionError| {
+                    <D::Error as ::serde::de::Error>::custom(e.to_string())
+                })
+        }
+    }
     ///One live hold on a workspace.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct Hold {
         ///Who owns the hold and why: `admin.agents`, `billing.suspension`, `security.quarantine`.
-        pub key: ::std::string::String,
+        pub key: crate::Sensitive,
         pub placed_at: ::jiff::Timestamp,
         ///`user`, `agent` or `service`: who placed it.
         pub placed_by: ::std::string::String,
@@ -3361,6 +4996,12 @@ from.*/
         WorkspaceReleased,
         #[serde(rename = "audit_stream.failing")]
         AuditStreamFailing,
+        #[serde(rename = "notification_channel.failing")]
+        NotificationChannelFailing,
+        #[serde(rename = "scim.needs_attention")]
+        ScimNeedsAttention,
+        #[serde(rename = "sso.needs_attention")]
+        SsoNeedsAttention,
         #[serde(rename = "agent.quarantined")]
         AgentQuarantined,
         #[serde(rename = "certificate.expiring")]
@@ -3379,12 +5020,60 @@ from.*/
         AgentApprovalRequested,
         #[serde(rename = "agent.approval_decided")]
         AgentApprovalDecided,
+        #[serde(rename = "secret.change_requested")]
+        SecretChangeRequested,
+        #[serde(rename = "secret.change_decided")]
+        SecretChangeDecided,
+        #[serde(rename = "secret.change_approval_given")]
+        SecretChangeApprovalGiven,
+        #[serde(rename = "secret.change_bypassed")]
+        SecretChangeBypassed,
+        #[serde(rename = "access_request.opened")]
+        AccessRequestOpened,
+        #[serde(rename = "access_request.sent")]
+        AccessRequestSent,
+        #[serde(rename = "access_request.decided")]
+        AccessRequestDecided,
         #[serde(rename = "project.restored")]
         ProjectRestored,
         #[serde(rename = "integration.sync_failing")]
         IntegrationSyncFailing,
         #[serde(rename = "lease.cleanup_failed")]
         LeaseCleanupFailed,
+        #[serde(rename = "rotation.failed")]
+        RotationFailed,
+        #[serde(rename = "rotation.old_value_kept")]
+        RotationOldValueKept,
+        #[serde(rename = "rotation.due")]
+        RotationDue,
+        #[serde(rename = "role.created")]
+        RoleCreated,
+        #[serde(rename = "role.changed")]
+        RoleChanged,
+        #[serde(rename = "role.deleted")]
+        RoleDeleted,
+        #[serde(rename = "member.custom_role_changed")]
+        MemberCustomRoleChanged,
+        #[serde(rename = "member.role_changed")]
+        MemberRoleChanged,
+        #[serde(rename = "production_access.given")]
+        ProductionAccessGiven,
+        #[serde(rename = "org.sign_in_rules_changed")]
+        OrgSignInRulesChanged,
+        #[serde(rename = "org.sign_in_rules_reset")]
+        OrgSignInRulesReset,
+        #[serde(rename = "sso.connection_added")]
+        SsoConnectionAdded,
+        #[serde(rename = "sso.connection_changed")]
+        SsoConnectionChanged,
+        #[serde(rename = "sso.connection_removed")]
+        SsoConnectionRemoved,
+        #[serde(rename = "sso.settings_changed")]
+        SsoSettingsChanged,
+        #[serde(rename = "api_key.shortened")]
+        ApiKeyShortened,
+        #[serde(rename = "api_key.ending")]
+        ApiKeyEnding,
         #[serde(rename = "notification.test")]
         NotificationTest,
     }
@@ -3405,6 +5094,11 @@ from.*/
                 Self::WorkspaceHeld => f.write_str("workspace.held"),
                 Self::WorkspaceReleased => f.write_str("workspace.released"),
                 Self::AuditStreamFailing => f.write_str("audit_stream.failing"),
+                Self::NotificationChannelFailing => {
+                    f.write_str("notification_channel.failing")
+                }
+                Self::ScimNeedsAttention => f.write_str("scim.needs_attention"),
+                Self::SsoNeedsAttention => f.write_str("sso.needs_attention"),
                 Self::AgentQuarantined => f.write_str("agent.quarantined"),
                 Self::CertificateExpiring => f.write_str("certificate.expiring"),
                 Self::McpServerNeedsAttention => {
@@ -3416,9 +5110,37 @@ from.*/
                 Self::AgentSignInEnding => f.write_str("agent.sign_in_ending"),
                 Self::AgentApprovalRequested => f.write_str("agent.approval_requested"),
                 Self::AgentApprovalDecided => f.write_str("agent.approval_decided"),
+                Self::SecretChangeRequested => f.write_str("secret.change_requested"),
+                Self::SecretChangeDecided => f.write_str("secret.change_decided"),
+                Self::SecretChangeApprovalGiven => {
+                    f.write_str("secret.change_approval_given")
+                }
+                Self::SecretChangeBypassed => f.write_str("secret.change_bypassed"),
+                Self::AccessRequestOpened => f.write_str("access_request.opened"),
+                Self::AccessRequestSent => f.write_str("access_request.sent"),
+                Self::AccessRequestDecided => f.write_str("access_request.decided"),
                 Self::ProjectRestored => f.write_str("project.restored"),
                 Self::IntegrationSyncFailing => f.write_str("integration.sync_failing"),
                 Self::LeaseCleanupFailed => f.write_str("lease.cleanup_failed"),
+                Self::RotationFailed => f.write_str("rotation.failed"),
+                Self::RotationOldValueKept => f.write_str("rotation.old_value_kept"),
+                Self::RotationDue => f.write_str("rotation.due"),
+                Self::RoleCreated => f.write_str("role.created"),
+                Self::RoleChanged => f.write_str("role.changed"),
+                Self::RoleDeleted => f.write_str("role.deleted"),
+                Self::MemberCustomRoleChanged => {
+                    f.write_str("member.custom_role_changed")
+                }
+                Self::MemberRoleChanged => f.write_str("member.role_changed"),
+                Self::ProductionAccessGiven => f.write_str("production_access.given"),
+                Self::OrgSignInRulesChanged => f.write_str("org.sign_in_rules_changed"),
+                Self::OrgSignInRulesReset => f.write_str("org.sign_in_rules_reset"),
+                Self::SsoConnectionAdded => f.write_str("sso.connection_added"),
+                Self::SsoConnectionChanged => f.write_str("sso.connection_changed"),
+                Self::SsoConnectionRemoved => f.write_str("sso.connection_removed"),
+                Self::SsoSettingsChanged => f.write_str("sso.settings_changed"),
+                Self::ApiKeyShortened => f.write_str("api_key.shortened"),
+                Self::ApiKeyEnding => f.write_str("api_key.ending"),
                 Self::NotificationTest => f.write_str("notification.test"),
             }
         }
@@ -3443,6 +5165,9 @@ from.*/
                 "workspace.held" => Ok(Self::WorkspaceHeld),
                 "workspace.released" => Ok(Self::WorkspaceReleased),
                 "audit_stream.failing" => Ok(Self::AuditStreamFailing),
+                "notification_channel.failing" => Ok(Self::NotificationChannelFailing),
+                "scim.needs_attention" => Ok(Self::ScimNeedsAttention),
+                "sso.needs_attention" => Ok(Self::SsoNeedsAttention),
                 "agent.quarantined" => Ok(Self::AgentQuarantined),
                 "certificate.expiring" => Ok(Self::CertificateExpiring),
                 "mcp.server_needs_attention" => Ok(Self::McpServerNeedsAttention),
@@ -3452,9 +5177,33 @@ from.*/
                 "agent.sign_in_ending" => Ok(Self::AgentSignInEnding),
                 "agent.approval_requested" => Ok(Self::AgentApprovalRequested),
                 "agent.approval_decided" => Ok(Self::AgentApprovalDecided),
+                "secret.change_requested" => Ok(Self::SecretChangeRequested),
+                "secret.change_decided" => Ok(Self::SecretChangeDecided),
+                "secret.change_approval_given" => Ok(Self::SecretChangeApprovalGiven),
+                "secret.change_bypassed" => Ok(Self::SecretChangeBypassed),
+                "access_request.opened" => Ok(Self::AccessRequestOpened),
+                "access_request.sent" => Ok(Self::AccessRequestSent),
+                "access_request.decided" => Ok(Self::AccessRequestDecided),
                 "project.restored" => Ok(Self::ProjectRestored),
                 "integration.sync_failing" => Ok(Self::IntegrationSyncFailing),
                 "lease.cleanup_failed" => Ok(Self::LeaseCleanupFailed),
+                "rotation.failed" => Ok(Self::RotationFailed),
+                "rotation.old_value_kept" => Ok(Self::RotationOldValueKept),
+                "rotation.due" => Ok(Self::RotationDue),
+                "role.created" => Ok(Self::RoleCreated),
+                "role.changed" => Ok(Self::RoleChanged),
+                "role.deleted" => Ok(Self::RoleDeleted),
+                "member.custom_role_changed" => Ok(Self::MemberCustomRoleChanged),
+                "member.role_changed" => Ok(Self::MemberRoleChanged),
+                "production_access.given" => Ok(Self::ProductionAccessGiven),
+                "org.sign_in_rules_changed" => Ok(Self::OrgSignInRulesChanged),
+                "org.sign_in_rules_reset" => Ok(Self::OrgSignInRulesReset),
+                "sso.connection_added" => Ok(Self::SsoConnectionAdded),
+                "sso.connection_changed" => Ok(Self::SsoConnectionChanged),
+                "sso.connection_removed" => Ok(Self::SsoConnectionRemoved),
+                "sso.settings_changed" => Ok(Self::SsoSettingsChanged),
+                "api_key.shortened" => Ok(Self::ApiKeyShortened),
+                "api_key.ending" => Ok(Self::ApiKeyEnding),
                 "notification.test" => Ok(Self::NotificationTest),
                 _ => Err("invalid value".into()),
             }
@@ -3548,7 +5297,8 @@ from.*/
         ///Days between automatic rotations, or none.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub rotation_days: ::std::option::Option<i32>,
-        ///`aes-256-gcm`, `hmac-sha-256`, `x-wing`, `ml-dsa-65`, `ml-dsa-87`, `ed25519+ml-dsa-65` or `ed25519`.
+        /**`aes-256-gcm`, `hmac-sha-256`, `x-wing`, `ml-dsa-65`, `ml-dsa-87`, `ed25519+ml-dsa-65`, `ed25519`,
+`ecdsa-p256` or `rsa-3072`.*/
         pub spec: ::std::string::String,
         ///`enabled`, `disabled` or `pending_deletion`.
         pub state: ::std::string::String,
@@ -3608,7 +5358,8 @@ retired version stay unreadable.*/
     pub struct KmsPublicKey {
         pub key_id: ::std::string::String,
         /**The raw public key (X-Wing 1216 bytes; ML-DSA-65 1952; ML-DSA-87 2592; Ed25519 32; Ed25519+ML-DSA-65 the
-Ed25519 key then the ML-DSA-65 key), standard base64.*/
+Ed25519 key then the ML-DSA-65 key), or a DER SubjectPublicKeyInfo for ECDSA P-256 (91 bytes) and RSA 3072
+(422 bytes). Standard base64.*/
         pub public_key: ::std::string::String,
         pub spec: ::std::string::String,
         pub version: i32,
@@ -3628,6 +5379,84 @@ Ed25519 key then the ML-DSA-65 key), standard base64.*/
         ///The key version the signature names.
         pub key_version: i32,
         pub valid: bool,
+    }
+    ///A cluster that pulls an environment's secrets. Never its token or anything derived from it.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct KubernetesCluster {
+        pub created_at: ::jiff::Timestamp,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub created_by: ::std::option::Option<::std::string::String>,
+        pub environment_id: ::std::string::String,
+        pub id: ::std::string::String,
+        ///When its operator last asked for the secrets, to the minute; null until it first does.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub last_pulled_at: ::std::option::Option<::jiff::Timestamp>,
+        pub name: ::std::string::String,
+        pub project_id: ::std::string::String,
+    }
+    ///`KubernetesClusterList`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct KubernetesClusterList {
+        pub items: ::std::vec::Vec<KubernetesCluster>,
+    }
+    ///`LeftOut`
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum LeftOut {
+        #[serde(rename = "no_value")]
+        NoValue,
+        #[serde(rename = "cloud_role")]
+        CloudRole,
+        #[serde(rename = "dynamic")]
+        Dynamic,
+    }
+    impl ::std::fmt::Display for LeftOut {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::NoValue => f.write_str("no_value"),
+                Self::CloudRole => f.write_str("cloud_role"),
+                Self::Dynamic => f.write_str("dynamic"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for LeftOut {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "no_value" => Ok(Self::NoValue),
+                "cloud_role" => Ok(Self::CloudRole),
+                "dynamic" => Ok(Self::Dynamic),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for LeftOut {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for LeftOut {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
     }
     /**How urgent an item reads: `urgent` needs someone now, `action` may need someone, `info` is
 for the record.*/
@@ -3748,6 +5577,124 @@ for the record.*/
             value.parse()
         }
     }
+    ///What an agent may do over Git. Ordered from the loosest to the strictest.
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum LimitGit {
+        #[serde(rename = "allow")]
+        Allow,
+        #[serde(rename = "approve_delete")]
+        ApproveDelete,
+        #[serde(rename = "approve_push")]
+        ApprovePush,
+        #[serde(rename = "deny")]
+        Deny,
+    }
+    impl ::std::fmt::Display for LimitGit {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Allow => f.write_str("allow"),
+                Self::ApproveDelete => f.write_str("approve_delete"),
+                Self::ApprovePush => f.write_str("approve_push"),
+                Self::Deny => f.write_str("deny"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for LimitGit {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "allow" => Ok(Self::Allow),
+                "approve_delete" => Ok(Self::ApproveDelete),
+                "approve_push" => Ok(Self::ApprovePush),
+                "deny" => Ok(Self::Deny),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for LimitGit {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for LimitGit {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///Whether an agent may use MCP servers. Ordered from the loosest to the strictest.
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum LimitMcp {
+        #[serde(rename = "rules")]
+        Rules,
+        #[serde(rename = "deny")]
+        Deny,
+    }
+    impl ::std::fmt::Display for LimitMcp {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Rules => f.write_str("rules"),
+                Self::Deny => f.write_str("deny"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for LimitMcp {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "rules" => Ok(Self::Rules),
+                "deny" => Ok(Self::Deny),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for LimitMcp {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for LimitMcp {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
     ///The window of a rate limit.
     #[derive(
         ::serde::Deserialize,
@@ -3834,28 +5781,70 @@ for the record.*/
     ///One entry per limit key. Null is unlimited.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct Limits {
+        ///Certificates that are neither revoked nor past their end. Renewing one counts once.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub active_certificates: ::std::option::Option<i64>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub agents: ::std::option::Option<i64>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub audit_days: ::std::option::Option<i64>,
+        ///Certificate authorities that are not disabled.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub certificate_authorities: ::std::option::Option<i64>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub decoys: ::std::option::Option<i64>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub environments_per_project: ::std::option::Option<i64>,
+        ///Invites the workspace may send in a day, under the cap every server keeps.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub invites_per_day: ::std::option::Option<i64>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub kms_keys: ::std::option::Option<i64>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub kms_operations_per_month: ::std::option::Option<i64>,
+        ///What each user adds to the workspace's monthly key operations, pooled.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub kms_operations_per_user: ::std::option::Option<i64>,
+        ///Workspaces linked to this one (counted by the paid build, which has them).
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub linked_workspaces: ::std::option::Option<i64>,
+        ///Connected MCP servers, under the cap every server keeps.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub mcp_servers: ::std::option::Option<i64>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub projects: ::std::option::Option<i64>,
+        ///Gigabytes of recordings each user adds to what the workspace keeps. The open build keeps none.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub recording_gigabytes_per_user: ::std::option::Option<i64>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub relayed_requests_per_month: ::std::option::Option<i64>,
+        ///What each user adds to the workspace's monthly relayed requests, pooled.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub relayed_requests_per_user: ::std::option::Option<i64>,
         ///How far back a project can be restored, in days (point-in-time recovery, paid build).
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub restore_days: ::std::option::Option<i64>,
+        ///Repositories scanned for secrets.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub scan_repositories: ::std::option::Option<i64>,
+        ///Identities of CI jobs and servers.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub service_accounts: ::std::option::Option<i64>,
+        ///The longest a new share link may live, in days. A plan that names it makes no link without an end.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub share_link_days: ::std::option::Option<i64>,
+        ///The most times a new share link may open. A plan that names it makes no link without a view limit.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub share_link_views: ::std::option::Option<i64>,
+        ///Share links that still open, across the workspace.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub share_links: ::std::option::Option<i64>,
         ///Single sign-on connections (counted by the paid build, which has them).
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub sso_connections: ::std::option::Option<i64>,
+        ///Syncs of an environment to another system.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub syncs: ::std::option::Option<i64>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub users: ::std::option::Option<i64>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
@@ -3875,6 +5864,289 @@ for the record.*/
             ::std::string::String,
             ::serde_json::Value,
         >,
+    }
+    ///Which requests to list.
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum ListAccessRequestsFor {
+        #[serde(rename = "me")]
+        Me,
+        #[serde(rename = "approval")]
+        Approval,
+    }
+    impl ::std::fmt::Display for ListAccessRequestsFor {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Me => f.write_str("me"),
+                Self::Approval => f.write_str("approval"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for ListAccessRequestsFor {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "me" => Ok(Self::Me),
+                "approval" => Ok(Self::Approval),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for ListAccessRequestsFor {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for ListAccessRequestsFor {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///How sure `smith scan` is that it found a live secret.
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum ListScanFindingsConfidence {
+        #[serde(rename = "high")]
+        High,
+        #[serde(rename = "medium")]
+        Medium,
+        #[serde(rename = "low")]
+        Low,
+    }
+    impl ::std::fmt::Display for ListScanFindingsConfidence {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::High => f.write_str("high"),
+                Self::Medium => f.write_str("medium"),
+                Self::Low => f.write_str("low"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for ListScanFindingsConfidence {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "high" => Ok(Self::High),
+                "medium" => Ok(Self::Medium),
+                "low" => Ok(Self::Low),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for ListScanFindingsConfidence {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for ListScanFindingsConfidence {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///`ListScanFindingsSearch`
+    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+    #[serde(transparent)]
+    pub struct ListScanFindingsSearch(::std::string::String);
+    impl ::std::ops::Deref for ListScanFindingsSearch {
+        type Target = ::std::string::String;
+        fn deref(&self) -> &::std::string::String {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<ListScanFindingsSearch> for ::std::string::String {
+        fn from(value: ListScanFindingsSearch) -> Self {
+            value.0
+        }
+    }
+    impl ::std::str::FromStr for ListScanFindingsSearch {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value)
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for ListScanFindingsSearch {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            if value.chars().count() > 200usize {
+                return Err("longer than 200 characters".into());
+            }
+            Ok(Self(value.to_string()))
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for ListScanFindingsSearch {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value.as_str())
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for ListScanFindingsSearch {
+        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+        where
+            D: ::serde::Deserializer<'de>,
+        {
+            ::std::convert::TryFrom::try_from(
+                    ::std::string::String::deserialize(deserializer)?,
+                )
+                .map_err(|e: self::error::ConversionError| {
+                    <D::Error as ::serde::de::Error>::custom(e.to_string())
+                })
+        }
+    }
+    ///`ListScanFindingsState`
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum ListScanFindingsState {
+        #[serde(rename = "open")]
+        Open,
+        #[serde(rename = "resolved")]
+        Resolved,
+        #[serde(rename = "not_a_secret")]
+        NotASecret,
+    }
+    impl ::std::fmt::Display for ListScanFindingsState {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Open => f.write_str("open"),
+                Self::Resolved => f.write_str("resolved"),
+                Self::NotASecret => f.write_str("not_a_secret"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for ListScanFindingsState {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "open" => Ok(Self::Open),
+                "resolved" => Ok(Self::Resolved),
+                "not_a_secret" => Ok(Self::NotASecret),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for ListScanFindingsState {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for ListScanFindingsState {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///How a console connects to hear of changes, as `live_updates` of `GET /v1/me` says it.
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum LiveUpdates {
+        #[serde(rename = "stream")]
+        Stream,
+        #[serde(rename = "ticket")]
+        Ticket,
+    }
+    impl ::std::fmt::Display for LiveUpdates {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Stream => f.write_str("stream"),
+                Self::Ticket => f.write_str("ticket"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for LiveUpdates {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "stream" => Ok(Self::Stream),
+                "ticket" => Ok(Self::Ticket),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for LiveUpdates {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for LiveUpdates {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
     }
     ///How the user signed in, for display.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -3896,6 +6168,164 @@ issuer gives a company's provider.*/
         ///More agents matched than the map lists (200).
         pub truncated: bool,
     }
+    ///One of the caller's accounts at a server. Never a token.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct McpAccount {
+        pub id: ::std::string::String,
+        ///Where the caller chooses what Locksmith's app may reach there, such as a GitHub App's repositories.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub install_url: ::std::option::Option<::std::string::String>,
+        ///The account the caller's agents use when none is picked for them.
+        pub is_default: bool,
+        pub name: ::std::string::String,
+        pub signed_in_at: ::jiff::Timestamp,
+        pub status: McpAccountStatus,
+    }
+    ///One of the caller's agents, and the account picked for it.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct McpAccountAgent {
+        ///`null`: it uses the default account.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub account_id: ::std::option::Option<::std::string::String>,
+        pub agent_id: ::std::string::String,
+        pub name: ::std::string::String,
+    }
+    ///`McpAccountChoice`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct McpAccountChoice {
+        ///One of the caller's accounts at the server; `null` for the default one.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub account_id: ::std::option::Option<::std::string::String>,
+    }
+    ///`McpAccountList`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct McpAccountList {
+        ///The agents the caller connected, by name.
+        pub agents: ::std::vec::Vec<McpAccountAgent>,
+        ///The default first, then by name.
+        pub items: ::std::vec::Vec<McpAccount>,
+    }
+    ///`McpAccountPatch`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+    #[serde(deny_unknown_fields)]
+    pub struct McpAccountPatch {
+        ///`true` makes it the default. To stop it being the default, make another one the default.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub is_default: ::std::option::Option<bool>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub name: ::std::option::Option<McpAccountPatchName>,
+    }
+    ///`McpAccountPatchName`
+    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+    #[serde(transparent)]
+    pub struct McpAccountPatchName(::std::string::String);
+    impl ::std::ops::Deref for McpAccountPatchName {
+        type Target = ::std::string::String;
+        fn deref(&self) -> &::std::string::String {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<McpAccountPatchName> for ::std::string::String {
+        fn from(value: McpAccountPatchName) -> Self {
+            value.0
+        }
+    }
+    impl ::std::str::FromStr for McpAccountPatchName {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value)
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for McpAccountPatchName {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            if value.chars().count() > 60usize {
+                return Err("longer than 60 characters".into());
+            }
+            Ok(Self(value.to_string()))
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for McpAccountPatchName {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value.as_str())
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for McpAccountPatchName {
+        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+        where
+            D: ::serde::Deserializer<'de>,
+        {
+            ::std::convert::TryFrom::try_from(
+                    ::std::string::String::deserialize(deserializer)?,
+                )
+                .map_err(|e: self::error::ConversionError| {
+                    <D::Error as ::serde::de::Error>::custom(e.to_string())
+                })
+        }
+    }
+    ///Whether an account works.
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum McpAccountStatus {
+        #[serde(rename = "connected")]
+        Connected,
+        #[serde(rename = "needs_sign_in")]
+        NeedsSignIn,
+    }
+    impl ::std::fmt::Display for McpAccountStatus {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Connected => f.write_str("connected"),
+                Self::NeedsSignIn => f.write_str("needs_sign_in"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for McpAccountStatus {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "connected" => Ok(Self::Connected),
+                "needs_sign_in" => Ok(Self::NeedsSignIn),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for McpAccountStatus {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for McpAccountStatus {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
     ///`McpCatalog`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct McpCatalog {
@@ -3909,18 +6339,69 @@ issuer gives a company's provider.*/
         pub catalog_key: ::std::string::String,
         pub category: Category,
         pub credential_hint: ::std::string::String,
+        ///The server also works with no credential: connect it with `auth: none`, or with the key `auth` describes.
+        pub credential_optional: bool,
         pub display_name: ::std::string::String,
         pub docs_url: ::std::string::String,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub header: ::std::option::Option<::std::string::String>,
-        ///Listed but not connectable yet: the server signs in only with OAuth.
+        ///The server signs its users in with OAuth: offer it first, and the credential `auth` describes as the other way.
+        pub oauth: bool,
+        ///OAuth is its only sign-in.
         pub oauth_only: bool,
+        ///Its place among the popular servers, 1 the most popular; `null` for one that is not among them.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub popular_rank: ::std::option::Option<u64>,
         pub publisher: ::std::string::String,
         pub summary: ::std::string::String,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub template: ::std::option::Option<::std::string::String>,
         pub url: ::std::string::String,
         pub website_url: ::std::string::String,
+    }
+    ///What the agents of one subject get when a tool changes, in place of the server's own setting.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct McpChangeException {
+        pub description: McpOnChange,
+        pub hints: McpOnChange,
+        pub schema: McpOnChange,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub subject_id: ::std::option::Option<::std::string::String>,
+        pub subject_kind: SubjectKind,
+    }
+    ///`McpChangeExceptionBody`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct McpChangeExceptionBody {
+        pub description: McpOnChange,
+        pub hints: McpOnChange,
+        pub schema: McpOnChange,
+        ///Required for `user`, `group`, `project` and `agent`: the person, group, project or agent's id.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub subject_id: ::std::option::Option<::std::string::String>,
+        pub subject_kind: SubjectKind,
+    }
+    /**What a server does with agents' calls to a tool that changed since its review, until someone reviews it again. `hold`
+makes a call the access rules allow wait for a person (hidden on a plan without per-call approvals); `run` decides
+as if nothing changed. It holds the agents of owners and admins too, whose calls otherwise need no approval. A
+changed skill always waits for a review.*/
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct McpChangePolicy {
+        pub description: McpOnChange,
+        /**Who gets something else, one entry per subject. The most specific one decides: agent, then user, then group and
+project, then the kind of agent; at one level a hold wins. Empty for a caller who does not run the server.*/
+        pub exceptions: ::std::vec::Vec<McpChangeException>,
+        pub hints: McpOnChange,
+        pub schema: McpOnChange,
+    }
+    ///The change settings as a client sends them: they replace the stored ones whole.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct McpChangePolicyBody {
+        pub description: McpOnChange,
+        pub exceptions: ::std::vec::Vec<McpChangeExceptionBody>,
+        pub hints: McpOnChange,
+        pub schema: McpOnChange,
     }
     ///A client that signed in to an MCP server. Never carries a token.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -4061,6 +6542,70 @@ hides everything: no access until an admin opens it.*/
             value.parse()
         }
     }
+    ///Locksmith as an admin registered it at the vendor by hand, for a server that registers no client by itself.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct McpManualClient {
+        pub client_id: McpManualClientClientId,
+        ///The client's secret, stored sealed first (`POST /v1/integrations/credentials`). Leave out for a public client.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub secret_ref: ::std::option::Option<::std::string::String>,
+    }
+    ///`McpManualClientClientId`
+    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+    #[serde(transparent)]
+    pub struct McpManualClientClientId(::std::string::String);
+    impl ::std::ops::Deref for McpManualClientClientId {
+        type Target = ::std::string::String;
+        fn deref(&self) -> &::std::string::String {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<McpManualClientClientId> for ::std::string::String {
+        fn from(value: McpManualClientClientId) -> Self {
+            value.0
+        }
+    }
+    impl ::std::str::FromStr for McpManualClientClientId {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value)
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for McpManualClientClientId {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            if value.chars().count() > 2048usize {
+                return Err("longer than 2048 characters".into());
+            }
+            Ok(Self(value.to_string()))
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for McpManualClientClientId {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value.as_str())
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for McpManualClientClientId {
+        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+        where
+            D: ::serde::Deserializer<'de>,
+        {
+            ::std::convert::TryFrom::try_from(
+                    ::std::string::String::deserialize(deserializer)?,
+                )
+                .map_err(|e: self::error::ConversionError| {
+                    <D::Error as ::serde::de::Error>::custom(e.to_string())
+                })
+        }
+    }
     ///An agent on the map.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct McpMapAgent {
@@ -4082,6 +6627,142 @@ hides everything: no access until an admin opens it.*/
         pub hidden: i32,
         pub reachable: bool,
         pub server_id: ::std::string::String,
+    }
+    ///How the caller stands with a server whose users sign in with OAuth.
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum McpMySignIn {
+        #[serde(rename = "connected")]
+        Connected,
+        #[serde(rename = "needs_sign_in")]
+        NeedsSignIn,
+        #[serde(rename = "not_connected")]
+        NotConnected,
+        #[serde(rename = "no_access")]
+        NoAccess,
+    }
+    impl ::std::fmt::Display for McpMySignIn {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Connected => f.write_str("connected"),
+                Self::NeedsSignIn => f.write_str("needs_sign_in"),
+                Self::NotConnected => f.write_str("not_connected"),
+                Self::NoAccess => f.write_str("no_access"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for McpMySignIn {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "connected" => Ok(Self::Connected),
+                "needs_sign_in" => Ok(Self::NeedsSignIn),
+                "not_connected" => Ok(Self::NotConnected),
+                "no_access" => Ok(Self::NoAccess),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for McpMySignIn {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for McpMySignIn {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///What a change does to an agent's calls until someone reviews the tool again.
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum McpOnChange {
+        #[serde(rename = "hold")]
+        Hold,
+        #[serde(rename = "run")]
+        Run,
+    }
+    impl ::std::fmt::Display for McpOnChange {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Hold => f.write_str("hold"),
+                Self::Run => f.write_str("run"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for McpOnChange {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "hold" => Ok(Self::Hold),
+                "run" => Ok(Self::Run),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for McpOnChange {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for McpOnChange {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///One parameter of a tool that differs from what a review last saw.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct McpParameterChange {
+        pub change: ParameterChangeKind,
+        /**What else can refuse a call that worked, in plain words (`now integer`). Empty for a change that is only about
+being required, or that only accepts more.*/
+        pub details: ::std::vec::Vec<::std::string::String>,
+        /**The parameter's name, the server's own: untrusted, shown as plain text. `null` when the change is to the
+parameters as a whole.*/
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub name: ::std::option::Option<::std::string::String>,
+        ///Whether a call must send it now; `null` for a removed one and for the parameters as a whole.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub required: ::std::option::Option<bool>,
+        ///Whether a call had to send it before; `null` for an added one and for the parameters as a whole.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub was_required: ::std::option::Option<bool>,
     }
     ///`McpProbe`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -4120,17 +6801,81 @@ hides everything: no access until an admin opens it.*/
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub title: ::std::option::Option<::std::string::String>,
     }
+    ///What the publisher proved to the registry before it could publish under its name.
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum McpPublisherProof {
+        #[serde(rename = "domain")]
+        Domain,
+        #[serde(rename = "github")]
+        Github,
+    }
+    impl ::std::fmt::Display for McpPublisherProof {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Domain => f.write_str("domain"),
+                Self::Github => f.write_str("github"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for McpPublisherProof {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "domain" => Ok(Self::Domain),
+                "github" => Ok(Self::Github),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for McpPublisherProof {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for McpPublisherProof {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
     ///`McpRegistryList`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct McpRegistryList {
         pub items: ::std::vec::Vec<McpRegistryServer>,
-        ///When the mirror last read the registry; `null` before its first run or when it is off.
+        ///When the mirror this page came from last read the registry; `null` for a page read live.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub mirrored_at: ::std::option::Option<::jiff::Timestamp>,
+        /**Pass it as `cursor` for the next page; `null` on the last one. A page may hold fewer servers than `limit`, or
+none, and still have a next one.*/
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub next_cursor: ::std::option::Option<::std::string::String>,
     }
     ///One server from the MCP Registry. Its text is the registry's, shown as text.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct McpRegistryServer {
+        ///Its publisher marked it deprecated.
+        pub deprecated: bool,
+        ///What the publisher says about that, such as the server that replaces it.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub deprecation_note: ::std::option::Option<::std::string::String>,
         pub description: ::std::string::String,
         ///The header it asks for, when it asks for one.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
@@ -4149,9 +6894,13 @@ hides everything: no access until an admin opens it.*/
         pub name: ::std::string::String,
         ///Who published it: the GitHub account of an `io.github.*` name, else its domain.
         pub publisher: ::std::string::String,
+        pub publisher_proof: McpPublisherProof,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub repository_url: ::std::option::Option<::std::string::String>,
         pub title: ::std::string::String,
+        ///When its entry in the registry last changed.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub updated_at: ::std::option::Option<::jiff::Timestamp>,
         ///Its streamable HTTP endpoint.
         pub url: ::std::string::String,
         pub version: ::std::string::String,
@@ -4173,6 +6922,10 @@ allow carves tools out of it.*/
         pub id: ::std::string::String,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub reason: ::std::option::Option<::std::string::String>,
+        /**The access request that gave it. Such a rule is read last: it opens what no other rule and no default decided,
+for its agent or user alone.*/
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub request_id: ::std::option::Option<::std::string::String>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub risk_max: ::std::option::Option<RuleRisk>,
         pub server_id: ::std::string::String,
@@ -4223,6 +6976,12 @@ knows by `catalog_key`, and for a custom server without one.*/
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub icon: ::std::option::Option<::std::string::String>,
         pub id: ::std::string::String,
+        /**When an agent last called one of its tools or loaded one of its skills through the gateway, to the minute;
+`null` until the first use. Refused calls, tool lists and checks do not count.*/
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub last_used_at: ::std::option::Option<::jiff::Timestamp>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub my_sign_in: ::std::option::Option<McpMySignIn>,
         pub project_grant_max: GrantMax,
         ///Moved from an old binding: an agent also needs a relay grant on the secret.
         pub require_secret_grant: bool,
@@ -4230,6 +6989,7 @@ knows by `catalog_key`, and for a custom server without one.*/
 nothing until a person sets another.*/
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub secret_id: ::std::option::Option<::std::string::String>,
+        ///The version always sent; `null` for the secret's newest one.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub secret_version: ::std::option::Option<i32>,
         ///Unique in the org; the gateway serves the server at `/mcp/upstream/{slug}`.
@@ -4244,6 +7004,7 @@ nothing until a person sets another.*/
         pub updated_at: ::jiff::Timestamp,
         pub url: ::std::string::String,
         pub user_input: UserInput,
+        pub when_tool_changes: McpChangePolicy,
     }
     ///What an agent gets on one server.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -4284,6 +7045,8 @@ nothing until a person sets another.*/
         pub url: ::std::option::Option<::std::string::String>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub user_input: ::std::option::Option<UserInput>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub when_tool_changes: ::std::option::Option<McpChangePolicyBody>,
     }
     ///One server, as the views that span servers name it.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -4370,25 +7133,38 @@ nothing until a person sets another.*/
     ///`McpTool`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct McpTool {
-        ///When the server last changed the tool's description: its review was cleared then.
+        ///When the server last changed the tool's description. Newer than `reviewed_at`: it waits for a review.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub changed_at: ::std::option::Option<::jiff::Timestamp>,
         /**The tool's description as the server last gave it (at most 2000 characters), refreshed each time the gateway
-lists the tools. The server's own words: untrusted, shown as plain text. `null` when it gave none, or before
+lists the tools. The server's own words: untrusted, shown as plain text, with characters that hide or reorder
+others written out (`\u{202e}`). `null` when it gave none, or before
 the gateway first sent it.*/
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub description: ::std::option::Option<::std::string::String>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub destructive_hint: ::std::option::Option<bool>,
         pub first_seen: ::jiff::Timestamp,
+        ///When the server last changed, added or removed a hint. Newer than `reviewed_at`: it waits for a review.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub hints_changed_at: ::std::option::Option<::jiff::Timestamp>,
         pub last_seen: ::jiff::Timestamp,
         pub name: ::std::string::String,
+        /**Every parameter that differs from what a review last saw, also one that refuses no call, at most 20, those that
+can refuse a call first. Empty unless `schema_changed_at` is set.*/
+        pub parameter_changes: ::std::vec::Vec<McpParameterChange>,
         /**What the description said before the server changed it (see `changed_at`), so a review can show the old text
 next to the new. Further changes before anyone reviews it keep this text, so it stays the last text a review
 saw (or the first the gateway saw). The server's own words: untrusted, shown as plain text. `null` when it
 never changed, or when the gateway had not sent the text before the change.*/
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub previous_description: ::std::option::Option<::std::string::String>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub previous_destructive_hint: ::std::option::Option<bool>,
+        /**What the server's hints were when a review last saw them, or first; `null` before `hints_changed_at` is set, and
+for a hint the server did not give.*/
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub previous_read_only_hint: ::std::option::Option<bool>,
         ///What the server says about the tool; a hint, not a review.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub read_only_hint: ::std::option::Option<bool>,
@@ -4397,6 +7173,13 @@ never changed, or when the gateway had not sent the text before the change.*/
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub reviewed_by: ::std::option::Option<::std::string::String>,
         pub risk: ToolRisk,
+        /**When the server last changed the tool's input schema in a way that can refuse a call that worked. Newer than
+`reviewed_at`: it waits for a review.*/
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub schema_changed_at: ::std::option::Option<::jiff::Timestamp>,
+        /**What that change was, one line per parameter (`path: now required`), at most 20. The names are the server's own:
+untrusted, shown as plain text, with characters that hide or reorder others written out.*/
+        pub schema_changes: ::std::vec::Vec<::std::string::String>,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub title: ::std::option::Option<::std::string::String>,
     }
@@ -4508,6 +7291,8 @@ token, else the email).*/
         pub email_verified: bool,
         ///The issuer that vouched for the user (its URL).
         pub issuer: ::std::string::String,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub live_updates: ::std::option::Option<LiveUpdates>,
         pub login: LoginMethod,
         ///The most workspaces the user may create (`LOCKSMITH_MAX_OWNED_WORKSPACES`); null when nothing limits it.
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
@@ -4552,6 +7337,10 @@ when they are not blocked.*/
         /**The groups the member is in, by name. Read on every plan: a workspace without the
 `groups` feature lists the groups it kept (often none) but cannot change them.*/
         pub groups: ::std::vec::Vec<MemberGroup>,
+        /**The projects they can open by a project role, a group or a grant, by name. Only in the list, for a caller who may
+view members, and only where members open the projects they were added to; owners and admins open every project.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub project_names: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
         pub role: OrgRole,
         ///The user's public id (`usr_` and 14 characters).
         pub user_id: ::std::string::String,
@@ -4578,6 +7367,10 @@ when they are not blocked.*/
         /**The groups the member is in, by name. Read on every plan: a workspace without the
 `groups` feature lists the groups it kept (often none) but cannot change them.*/
         pub groups: ::std::vec::Vec<MemberGroup>,
+        /**The projects they can open by a project role, a group or a grant, by name. Only in the list, for a caller who may
+view members, and only where members open the projects they were added to; owners and admins open every project.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub project_names: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
         ///The projects they can open, by name, as the API enforces it for them.
         pub projects: ::std::vec::Vec<MemberProject>,
         pub role: OrgRole,
@@ -4599,6 +7392,87 @@ when they are not blocked.*/
         pub project_id: ::std::string::String,
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub role: ::std::option::Option<ProjectRole>,
+    }
+    ///More time.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct MoreTime {
+        ///How long from the yes, in minutes.
+        pub minutes: i32,
+        pub reason: MoreTimeReason,
+    }
+    ///`MoreTimeReason`
+    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+    #[serde(transparent)]
+    pub struct MoreTimeReason(::std::string::String);
+    impl ::std::ops::Deref for MoreTimeReason {
+        type Target = ::std::string::String;
+        fn deref(&self) -> &::std::string::String {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<MoreTimeReason> for ::std::string::String {
+        fn from(value: MoreTimeReason) -> Self {
+            value.0
+        }
+    }
+    impl ::std::str::FromStr for MoreTimeReason {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value)
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for MoreTimeReason {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            if value.chars().count() > 500usize {
+                return Err("longer than 500 characters".into());
+            }
+            if value.chars().count() < 1usize {
+                return Err("shorter than 1 characters".into());
+            }
+            Ok(Self(value.to_string()))
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for MoreTimeReason {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value.as_str())
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for MoreTimeReason {
+        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+        where
+            D: ::serde::Deserializer<'de>,
+        {
+            ::std::convert::TryFrom::try_from(
+                    ::std::string::String::deserialize(deserializer)?,
+                )
+                .map_err(|e: self::error::ConversionError| {
+                    <D::Error as ::serde::de::Error>::custom(e.to_string())
+                })
+        }
+    }
+    ///`MyAgentToken`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct MyAgentToken {
+        ///A 15-minute agent token (ML-DSA-44 + Ed25519 JWT, audience `gateway`).
+        pub access_token: crate::Sensitive,
+        ///Public id of the agent.
+        pub agent_id: ::std::string::String,
+        ///The agent's name in the workspace.
+        pub agent_name: ::std::string::String,
+        ///Seconds until it expires (900).
+        pub expires_in: i64,
+        ///Where the agent uses the token. Absent when this install names no gateway.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub gateway_url: ::std::option::Option<::std::string::String>,
     }
     ///`NewAccessGrant`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -4623,6 +7497,88 @@ when they are not blocked.*/
         ///The member to give it to (a member of the workspace), by user public id.
         pub user_id: ::std::string::String,
     }
+    ///What a user asks for: secrets (`project_id` and `environment_id`) or an MCP server (`server_id` and `risk_max`).
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct NewAccessRequest {
+        ///Also write new versions (default: use them, and let your agents use them).
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub can_change: ::std::option::Option<bool>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub environment_id: ::std::option::Option<::std::string::String>,
+        ///How long, in minutes: 5 to 1440 in production and for `destructive`, to 43200 (30 days) elsewhere.
+        pub minutes: i32,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub project_id: ::std::option::Option<::std::string::String>,
+        ///Why, for whoever answers.
+        pub reason: NewAccessRequestReason,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub risk_max: ::std::option::Option<RuleRisk>,
+        ///Up to 10 secrets of the environment. Omit for all of it, new secrets included.
+        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+        pub secret_ids: ::std::vec::Vec<::std::string::String>,
+        ///An MCP server, for your agents.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub server_id: ::std::option::Option<::std::string::String>,
+    }
+    ///Why, for whoever answers.
+    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+    #[serde(transparent)]
+    pub struct NewAccessRequestReason(::std::string::String);
+    impl ::std::ops::Deref for NewAccessRequestReason {
+        type Target = ::std::string::String;
+        fn deref(&self) -> &::std::string::String {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<NewAccessRequestReason> for ::std::string::String {
+        fn from(value: NewAccessRequestReason) -> Self {
+            value.0
+        }
+    }
+    impl ::std::str::FromStr for NewAccessRequestReason {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value)
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for NewAccessRequestReason {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            if value.chars().count() > 500usize {
+                return Err("longer than 500 characters".into());
+            }
+            if value.chars().count() < 1usize {
+                return Err("shorter than 1 characters".into());
+            }
+            Ok(Self(value.to_string()))
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for NewAccessRequestReason {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value.as_str())
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for NewAccessRequestReason {
+        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+        where
+            D: ::serde::Deserializer<'de>,
+        {
+            ::std::convert::TryFrom::try_from(
+                    ::std::string::String::deserialize(deserializer)?,
+                )
+                .map_err(|e: self::error::ConversionError| {
+                    <D::Error as ::serde::de::Error>::custom(e.to_string())
+                })
+        }
+    }
     ///`NewAgent`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
@@ -4637,6 +7593,11 @@ at most 20. A token is minted only for a caller inside one of them. Kept when th
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub expires_at: ::std::option::Option<::jiff::Timestamp>,
         pub name: ::std::string::String,
+        /**`false` registers the agent with no enrollment secret, for one that signs in another way (a CI or cloud
+identity). `POST /v1/agents/{agent_id}/enrollment-secret` can still make one later. `allowed_cidrs` limits the
+secret, so it cannot be set without one. The default is `true`.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub with_enrollment_secret: ::std::option::Option<bool>,
     }
     /**A block: a `duration`, or an `until` time of your own (in the future, at most a year away).
 Exactly one of the two.*/
@@ -4683,6 +7644,45 @@ for an agent identity while the workspace's `agent_identity_grants_expire` polic
         ///14, 30, 60 or 90; 0 turns idle sign-out off.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub idle_days: ::std::option::Option<i32>,
+    }
+    ///`NewApiKey`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct NewApiKey {
+        /**Area to level (`none`, `view`, `change`, and `change_only` for `secrets`). At most `change` for `projects`,
+`secrets` and `agent_access`, and `view` for the other areas.*/
+        pub access: ::std::collections::HashMap<
+            ::std::string::String,
+            ::std::string::String,
+        >,
+        ///Every project the user opens, new ones included. The areas that cover the whole workspace need it.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub all_projects: ::std::option::Option<bool>,
+        ///The addresses it may be used from, as IP addresses or CIDR ranges; empty for any. At most 20.
+        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+        pub allowed_cidrs: ::std::vec::Vec<::std::string::String>,
+        ///Days until it ends, 1 to the workspace's `max_days`. 90 when left out, or `max_days` when that is less.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub expires_in_days: ::std::option::Option<i32>,
+        pub name: ::std::string::String,
+        ///The projects the key works in, when not in all.
+        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+        pub project_ids: ::std::vec::Vec<::std::string::String>,
+    }
+    ///Each field is optional; a field left out keeps its value.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+    #[serde(deny_unknown_fields)]
+    pub struct NewApiKeySettings {
+        ///`false` stops every user's key at once, until it is `true` again.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub enabled: ::std::option::Option<bool>,
+        ///30, 60, 90, 180 or 365, for keys made from now on. It never makes a key last longer.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub max_days: ::std::option::Option<i32>,
+        /**Also make the keys that outlast `max_days` end that many days after they were made, but no sooner than 7 days
+from now. Each user whose key ends sooner is told. Left out, keys made already keep their end.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub shorten_existing: ::std::option::Option<bool>,
     }
     ///`NewAuthority`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -4740,19 +7740,12 @@ and scales the chosen file to a small square before it sends it.*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
     pub struct NewConnection {
-        /**Whether every project of the workspace may use it. Without it: yes when a workspace owner or admin connects,
-otherwise only `project_id`. Only owners and admins may set it.*/
+        /**Whether every project of the workspace may use it, in any environment. Without it: yes for a connection with no
+project, otherwise only `project_id`. Only owners and admins may set it.*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub all_projects: ::std::option::Option<bool>,
         ///One of the provider's sign-in methods.
         pub auth_method: ::std::string::String,
-        /**Where the check signs in when the provider checks on a target (a repository-scoped token): the first sync's
-scope fields named by the provider's `check_scope`. Ignored by providers that check the sign-in alone.*/
-        #[serde(default, skip_serializing_if = "::std::collections::HashMap::is_empty")]
-        pub check_scope: ::std::collections::HashMap<
-            ::std::string::String,
-            ::std::string::String,
-        >,
         #[serde(default, skip_serializing_if = "::std::collections::HashMap::is_empty")]
         pub config: ::std::collections::HashMap<
             ::std::string::String,
@@ -4763,9 +7756,13 @@ scope fields named by the provider's `check_scope`. Ignored by providers that ch
             ::std::string::String,
             CredentialRef,
         >,
-        ///1 to 100 characters, unique in the project.
+        ///1 to 100 characters, unique in the project, or among the connections with no project.
         pub name: ::std::string::String,
-        pub project_id: ::std::string::String,
+        /**The project it belongs to. Without it the connection belongs to the workspace and needs no project at all: only
+owners and admins make one, and it signs in with a token or sign-in sealed for the workspace
+(`/v1/integrations/credentials`, `/v1/integrations/oauth-flows`), never with a project's secret.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub project_id: ::std::option::Option<::std::string::String>,
         ///A provider id from `GET /v1/integrations/providers`.
         pub provider: ::std::string::String,
     }
@@ -4913,9 +7910,9 @@ six months while `agent_identity_grants_expire` is on.*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub overwrite: ::std::option::Option<bool>,
     }
-    /**A token typed in the connect dialog, sealed in the browser to the seal key of an environment of the project
-(`GET .../seal-key`), as a secret's first version is: the A0-7 payload under a fresh data key, and that key
-sealed with HPKE (X-Wing). The seal binds `credential_ref` as the secret and version 1. This API never sees the
+    /**A token typed in the connect dialog, sealed in the browser to the workspace's own seal key
+(`GET /v1/projects/{project_id}/integration-seal-key`, or `GET /v1/integrations/seal-key` for owners and admins),
+as a secret's first version is: the A0-7 payload under a fresh data key, and that key sealed with HPKE (X-Wing). The seal binds `credential_ref` as the secret and version 1. This API never sees the
 token.*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
@@ -5027,6 +8024,85 @@ workspace's default (`GET /v1/kms/defaults`).*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub spec: ::std::option::Option<::std::string::String>,
     }
+    ///`NewKubernetesCluster`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct NewKubernetesCluster {
+        pub environment_id: ::std::string::String,
+        ///The lookup the operator will send: base64url (no padding) of 32 bytes, a hash of the cluster key.
+        pub lookup: crate::Sensitive,
+        ///At most 100 characters.
+        pub name: ::std::string::String,
+        pub project_id: ::std::string::String,
+        ///The cluster key's X-Wing public half, base64 (1216 bytes).
+        pub public_key: ::std::string::String,
+    }
+    ///`NewMcpAccountSignIn`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+    #[serde(deny_unknown_fields)]
+    pub struct NewMcpAccountSignIn {
+        ///One of the caller's accounts at this server, to sign in to it again.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub account_id: ::std::option::Option<::std::string::String>,
+        ///What to call the new account; "Account", "Account 2"... without one.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub name: ::std::option::Option<NewMcpAccountSignInName>,
+    }
+    ///What to call the new account; "Account", "Account 2"... without one.
+    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+    #[serde(transparent)]
+    pub struct NewMcpAccountSignInName(::std::string::String);
+    impl ::std::ops::Deref for NewMcpAccountSignInName {
+        type Target = ::std::string::String;
+        fn deref(&self) -> &::std::string::String {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<NewMcpAccountSignInName> for ::std::string::String {
+        fn from(value: NewMcpAccountSignInName) -> Self {
+            value.0
+        }
+    }
+    impl ::std::str::FromStr for NewMcpAccountSignInName {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value)
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for NewMcpAccountSignInName {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            if value.chars().count() > 60usize {
+                return Err("longer than 60 characters".into());
+            }
+            Ok(Self(value.to_string()))
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for NewMcpAccountSignInName {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value.as_str())
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for NewMcpAccountSignInName {
+        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+        where
+            D: ::serde::Deserializer<'de>,
+        {
+            ::std::convert::TryFrom::try_from(
+                    ::std::string::String::deserialize(deserializer)?,
+                )
+                .map_err(|e: self::error::ConversionError| {
+                    <D::Error as ::serde::de::Error>::custom(e.to_string())
+                })
+        }
+    }
     ///A rule as a client sends it: [`NewMcpRule`] with `subject_id` as text, since a person is named by public id.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
@@ -5133,6 +8209,29 @@ stewards write such a deny.*/
                 })
         }
     }
+    ///`NewMcpSignIn`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+    #[serde(deny_unknown_fields)]
+    pub struct NewMcpSignIn {
+        ///A catalog entry, or the server's `url`.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub catalog_key: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub client: ::std::option::Option<McpManualClient>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub url: ::std::option::Option<::std::string::String>,
+    }
+    ///`NewMyAgentToken`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct NewMyAgentToken {
+        ///Which agent it is, such as `claude-code`: lower-case letters, digits and hyphens, at most 48.
+        pub client: ::std::string::String,
+        ///A random id the app made for this computer: 16 to 64 letters, digits, hyphens and underscores. Kept only as a hash.
+        pub device: ::std::string::String,
+        ///What to call it, such as `Claude Code`: at most 64 characters. Used when the agent is made.
+        pub name: ::std::string::String,
+    }
     ///`NewNotificationChannels`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
@@ -5143,8 +8242,6 @@ stewards write such a deny.*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
     pub struct NewOAuthFlow {
-        ///The environment of the project whose seal key the token set is sealed to.
-        pub environment_id: ::std::string::String,
         ///A provider with an OAuth sign-in (`GET /v1/integrations/oauth-apps`).
         pub provider: ::std::string::String,
     }
@@ -5182,6 +8279,10 @@ must be present.*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub description: ::std::option::Option<::std::string::String>,
         pub name: ::std::string::String,
+        /**`false` makes the project without the workspace's default environments, for a client that creates its own.
+The default is `true`.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub with_default_environments: ::std::option::Option<bool>,
     }
     /**Body of `PUT /v1/projects/{project_id}/avatar`: an image data URL, or null to remove the
 picture. The field must be present.*/
@@ -5192,6 +8293,13 @@ picture. The field must be present.*/
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub avatar: ::std::option::Option<::std::string::String>,
     }
+    ///`NewScanSource`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct NewScanSource {
+        ///`owner/name` on GitHub.
+        pub name: ::std::string::String,
+    }
     /**A version sealed in the browser: the A0-7 payload under a fresh data key, and that data key
 sealed with HPKE to the environment's seal key. The server never sees the value or the data
 key.*/
@@ -5200,6 +8308,10 @@ key.*/
     pub struct NewSealedVersion {
         ///A0-7 `secret-payload` blob, base64.
         pub ciphertext: crate::Sensitive,
+        /**The client's own name for this write, such as `2026-12`: letters, digits and `._:-`. A repeat of a name that was
+saved, or that still waits for approval, answers that write and saves nothing. Never derive it from the value.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub client_ref: ::std::option::Option<NewSealedVersionClientRef>,
         ///The seal key the data key was sealed to (`SealKey.key_ref`).
         pub key_ref: ::std::string::String,
         /**A known service the client detected from the value's prefix before sealing (GW-2), by
@@ -5212,6 +8324,70 @@ is fixed before sealing.*/
         pub version: ::std::num::NonZeroU32,
         ///A0-7 `dek-wrap` blob with alg_id 4 (HPKE with X-Wing), 1188 bytes, base64.
         pub wrapped_dek: crate::Sensitive,
+    }
+    /**The client's own name for this write, such as `2026-12`: letters, digits and `._:-`. A repeat of a name that was
+saved, or that still waits for approval, answers that write and saves nothing. Never derive it from the value.*/
+    #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+    #[serde(transparent)]
+    pub struct NewSealedVersionClientRef(::std::string::String);
+    impl ::std::ops::Deref for NewSealedVersionClientRef {
+        type Target = ::std::string::String;
+        fn deref(&self) -> &::std::string::String {
+            &self.0
+        }
+    }
+    impl ::std::convert::From<NewSealedVersionClientRef> for ::std::string::String {
+        fn from(value: NewSealedVersionClientRef) -> Self {
+            value.0
+        }
+    }
+    impl ::std::str::FromStr for NewSealedVersionClientRef {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value)
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for NewSealedVersionClientRef {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            if value.chars().count() > 64usize {
+                return Err("longer than 64 characters".into());
+            }
+            if value.chars().count() < 1usize {
+                return Err("shorter than 1 characters".into());
+            }
+            static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+            { ::regress::Regex::with_flags("^[A-Za-z0-9._:-]{1,64}$", "u").unwrap() });
+            if PATTERN.find(value).is_none() {
+                return Err("doesn't match pattern \"^[A-Za-z0-9._:-]{1,64}$\"".into());
+            }
+            Ok(Self(value.to_string()))
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for NewSealedVersionClientRef {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            ::std::convert::TryFrom::try_from(value.as_str())
+        }
+    }
+    impl<'de> ::serde::Deserialize<'de> for NewSealedVersionClientRef {
+        fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+        where
+            D: ::serde::Deserializer<'de>,
+        {
+            ::std::convert::TryFrom::try_from(
+                    ::std::string::String::deserialize(deserializer)?,
+                )
+                .map_err(|e: self::error::ConversionError| {
+                    <D::Error as ::serde::de::Error>::custom(e.to_string())
+                })
+        }
     }
     /**A known service the client detected from the value's prefix before sealing (GW-2), by
 its catalog id. The secret gets that service's relay binding unless it already has one
@@ -5274,6 +8450,10 @@ a person or a first use set. Never the value.*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     #[serde(deny_unknown_fields)]
     pub struct NewSecret {
+        /**A cloud role: it stands for a role in a cloud account and never has a value. Only the project's admins make one,
+and it is fixed from then on.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub cloud_role: ::std::option::Option<bool>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub description: ::std::option::Option<::std::string::String>,
         pub name: ::std::string::String,
@@ -5284,6 +8464,40 @@ a person or a first use set. Never the value.*/
     pub struct NewSecretVersion {
         ///The secret value (UTF-8). Write-only: no endpoint ever returns it.
         pub value: crate::Sensitive,
+    }
+    ///`NewServiceAccountApiKey`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct NewServiceAccountApiKey {
+        ///The addresses it may be used from, as IP addresses or CIDR ranges; empty for any. At most 20.
+        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+        pub allowed_cidrs: ::std::vec::Vec<::std::string::String>,
+        ///Days until it ends, 1 to 365. 365 when left out.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub expires_in_days: ::std::option::Option<i32>,
+        ///Where the key is used, such as `deploy pipeline`.
+        pub name: ::std::string::String,
+        /**It may read secrets of production environments too, where the account was given them. Without it the key reads
+only outside production, because a copied key works anywhere.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub reads_production: ::std::option::Option<bool>,
+    }
+    ///`NewServiceAccountGrant`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct NewServiceAccountGrant {
+        pub environment_id: ::std::string::String,
+        ///When it ends (RFC 3339): in the future, and at most 6 months from now, which is also what an omitted one means.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub expires_at: ::std::option::Option<::jiff::Timestamp>,
+        /**Also the environment's restricted secrets, which are left out otherwise. Only without `secret_id`: a secret that
+is named is always covered.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub includes_restricted: ::std::option::Option<bool>,
+        pub project_id: ::std::string::String,
+        ///One secret of the environment. Omit for every secret of it, later ones included.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub secret_id: ::std::option::Option<::std::string::String>,
     }
     ///`NewShare`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -5357,13 +8571,16 @@ and `oidc`; not allowed for `wag`, whose agents are agents of their own.*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub agent_id: ::std::option::Option<::std::string::String>,
         /**The `aud` the external token must carry. Required for `github` and `oidc`; for `wag` it is
-always the authorization server's issuer, so omit it.*/
+always the authorization server's issuer (this workspace's own, when all the platform's
+customers share one issuer), so omit it.*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub audience: ::std::option::Option<::std::string::String>,
         /**ANDed. A value is exact, or ends in one `*` for a prefix. At least one condition must
-pin the subject: `repository` or `sub` for `github`, `sub` for `oidc`. Optional for
-`wag`, where they narrow which platform agents may sign in (`agent_id`,
-`workspace`, `sub`).*/
+pin the subject: `repository` or `sub` for `github`, `sub` for `oidc`. For `wag` they
+narrow which platform agents may sign in (`agent_id`, `workspace`, `sub`) and may be left
+out, unless all the platform's customers share its issuer
+(`https://identity.anthropic.com/agents`): then one must name your organization there, as
+an exact `tenant` or a `sub` up to and including `/agent/`.*/
         #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
         pub conditions: ::std::vec::Vec<ConditionView>,
         ///Required for `oidc` and `wag`; for `github` omit it or give the GitHub Actions issuer.
@@ -5374,6 +8591,13 @@ Kubernetes cluster) or `wag` (an agent platform that signs Workload Authorizatio
 presented at `/v1/oauth/token`).*/
         pub issuer_kind: ::std::string::String,
         pub name: ::std::string::String,
+    }
+    ///`NewWorkspaceExport`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct NewWorkspaceExport {
+        ///The X-Wing public key, in base64, that every value is sealed to.
+        pub public_key: ::std::string::String,
     }
     ///One item of the caller's inbox.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -5441,10 +8665,17 @@ data.*/
     ///How a sign-in went. Never a token.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct OAuthFlow {
+        ///Once done, for a sign-in to a saved MCP server (provider `mcp`): the caller's account there.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub account_id: ::std::option::Option<::std::string::String>,
         ///Once done: the token set, for the connection's sign-in field (`{"credential_ref": ...}`).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub credential_ref: ::std::option::Option<::std::string::String>,
         pub id: ::std::string::String,
+        /**Once done, for an MCP server signed in to with Locksmith's own app: where the caller chooses what the app may
+reach, such as a GitHub App's repositories.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub install_url: ::std::option::Option<::std::string::String>,
         pub provider: ::std::string::String,
         /**Why it failed: `denied` (turned down at the provider), `expired`, `exchange` (the provider did not give a
 token), `seal`, `store`...*/
@@ -5478,7 +8709,7 @@ clients read. No ID token is ever issued.*/
         >,
         pub authorization_response_iss_parameter_supported: bool,
         pub code_challenge_methods_supported: ::std::vec::Vec<::std::string::String>,
-        /**`authorization_code`, `refresh_token`, and the JWT bearer grant when workload
+        /**`authorization_code`, `refresh_token`, `client_credentials`, and the JWT bearer grant when workload
 authorization grants are accepted.*/
         pub grant_types_supported: ::std::vec::Vec<::std::string::String>,
         pub id_token_signing_alg_values_supported: ::std::vec::Vec<
@@ -5492,6 +8723,7 @@ authorization grants are accepted.*/
         pub scopes_supported: ::std::vec::Vec<::std::string::String>,
         pub subject_types_supported: ::std::vec::Vec<::std::string::String>,
         pub token_endpoint: ::std::string::String,
+        ///`none` for a client that signs a user in; the other two for `client_credentials`.
         pub token_endpoint_auth_methods_supported: ::std::vec::Vec<
             ::std::string::String,
         >,
@@ -5513,13 +8745,17 @@ authorization grants are accepted.*/
         ///The workload authorization grant (`typ: oauth-wag+jwt`), for the JWT bearer grant.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub assertion: ::std::option::Option<crate::Sensitive>,
+        ///With `client_credentials`: the agent's id (`agt_...`), here or in HTTP Basic.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub client_id: ::std::option::Option<::std::string::String>,
+        ///With `client_credentials`: the agent's enrollment secret, here or in HTTP Basic.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub client_secret: ::std::option::Option<crate::Sensitive>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub code: ::std::option::Option<crate::Sensitive>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub code_verifier: ::std::option::Option<crate::Sensitive>,
-        /**`authorization_code`, `refresh_token` or `urn:ietf:params:oauth:grant-type:jwt-bearer`
+        /**`authorization_code`, `refresh_token`, `client_credentials` or `urn:ietf:params:oauth:grant-type:jwt-bearer`
 (a workload authorization grant).*/
         pub grant_type: ::std::string::String,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -5634,6 +8870,104 @@ authorization grants are accepted.*/
             value.parse()
         }
     }
+    ///Keys that would last longer than a limit allows.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct Outlasting {
+        pub keys: i64,
+        pub max_days: i32,
+    }
+    ///One page of a list. `next` is absent on the last page.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct PagedAccessRequest {
+        pub items: ::std::vec::Vec<PagedAccessRequestItemsItem>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub next: ::std::option::Option<::std::string::String>,
+    }
+    ///An ask for access, and what became of it.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct PagedAccessRequestItemsItem {
+        ///The agent that asked. The access is this agent's alone.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub agent_id: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub agent_name: ::std::option::Option<::std::string::String>,
+        ///Public id of the user's manager, when they were asked before the others who may answer. Only while the request waits.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub asked_first: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub asked_first_name: ::std::option::Option<::std::string::String>,
+        ///Why whoever approved it was allowed to: `own_agent`, `manager` (of the user it is for), `project_admin`, `steward` (of the MCP server) or `owner`.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub basis: ::std::option::Option<::std::string::String>,
+        ///Whether the caller may approve it now.
+        pub can_approve: bool,
+        ///Also writes new versions; otherwise use only.
+        pub can_change: bool,
+        ///Whether the caller may deny it now.
+        pub can_deny: bool,
+        ///Whether the caller may end the access now.
+        pub can_end: bool,
+        ///Whether the caller may ask for more time now.
+        pub can_extend: bool,
+        ///Whether the caller may send it on now: it is their agent's, and they do not have the access themselves.
+        pub can_send: bool,
+        ///Whether the caller may take it back now.
+        pub can_withdraw: bool,
+        ///When it closes without an answer.
+        pub closes_at: ::jiff::Timestamp,
+        pub created_at: ::jiff::Timestamp,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub decided_at: ::std::option::Option<::jiff::Timestamp>,
+        ///Public id of the user who approved or denied it.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub decided_by: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub decided_by_name: ::std::option::Option<::std::string::String>,
+        ///When it was ended before that.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub ended_at: ::std::option::Option<::jiff::Timestamp>,
+        ///When the access ends by itself.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub ends_at: ::std::option::Option<::jiff::Timestamp>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub environment_id: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub environment_name: ::std::option::Option<::std::string::String>,
+        ///The request this one asks more time for.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub extends_id: ::std::option::Option<::std::string::String>,
+        pub id: ::std::string::String,
+        ///The secrets asked for; none for every secret of the environment, new ones included, or for an MCP server.
+        pub items: ::std::vec::Vec<RequestedSecret>,
+        ///The longest the caller may approve it for, in minutes.
+        pub longest_minutes: i32,
+        ///How long it is asked for.
+        pub minutes: i32,
+        ///Approving it takes a fresh two-factor code and gives a day at most: production, or tools that delete.
+        pub needs_code: bool,
+        ///What they wrote with the answer.
+        pub note: ::std::string::String,
+        ///When the others are asked too; unset when they were already. Only while the request waits.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub others_asked_at: ::std::option::Option<::jiff::Timestamp>,
+        ///The environment is production now.
+        pub production: bool,
+        ///Where the secrets are; unset for an MCP server.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub project_id: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub project_name: ::std::option::Option<::std::string::String>,
+        ///Why, in the words of the user or agent that asked.
+        pub reason: ::std::string::String,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub server: ::std::option::Option<RequestedServer>,
+        pub state: AccessRequestState,
+        ///The user it is for (public id), or whose agent asked. Unset for an agent that belongs to no user.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub user_id: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub user_name: ::std::option::Option<::std::string::String>,
+    }
     ///One page of a list. `next` is absent on the last page.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct PagedAgent {
@@ -5653,8 +8987,23 @@ authorization grants are accepted.*/
     pub struct PagedAgentApprovalItemsItem {
         pub agent_id: ::std::string::String,
         pub agent_name: ::std::string::String,
+        ///How many of them have.
+        pub approvals_given: i32,
+        ///How many users have to approve it before the call goes through.
+        pub approvals_needed: i32,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub approve_scope: ::std::option::Option<ApproveScope>,
+        /**Whether you may let this call through. The agent's own users may not where an owner or admin set a limit that
+asks first; they may still refuse.*/
+        pub can_approve: bool,
+        /**Whether it can be approved for a while (`rule`). A `DELETE` is approved one call at a time, and so are a push,
+cloud credentials for production and a call whose gateway did not say what it acts on.*/
+        pub can_approve_for_a_while: bool,
+        ///Whether it can be approved for this once (`call`). A connection to a database or an SSH server is approved for a while instead.
+        pub can_approve_once: bool,
+        /**Users or groups were chosen to approve agents' calls in an environment whose key it uses: they do, or an owner or
+admin, and not the agent's own users.*/
+        pub chosen_approvers: bool,
         pub created_at: ::jiff::Timestamp,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub decided_at: ::std::option::Option<::jiff::Timestamp>,
@@ -5664,6 +9013,7 @@ authorization grants are accepted.*/
         ///An open approval closes unanswered then.
         pub expires_at: ::jiff::Timestamp,
         pub id: ::std::string::String,
+        pub kind: ApprovalKind,
         ///An approval lets calls through until then; one call is used once (`spent_at`).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub pass_until: ::std::option::Option<::jiff::Timestamp>,
@@ -5730,6 +9080,56 @@ only; never the value.*/
     }
     ///One page of a list. `next` is absent on the last page.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct PagedApiKey {
+        pub items: ::std::vec::Vec<PagedApiKeyItemsItem>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub next: ::std::option::Option<::std::string::String>,
+    }
+    ///An API key, without its text.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct PagedApiKeyItemsItem {
+        /**The most it may do in each area, by area name; an area left out is closed to it. A service account's key has the
+access of its account.*/
+        pub access: ::std::collections::HashMap<
+            ::std::string::String,
+            ::std::string::String,
+        >,
+        ///It works in every project its user opens, new ones included.
+        pub all_projects: bool,
+        ///The addresses it may be used from; empty for any.
+        pub allowed_cidrs: ::std::vec::Vec<::std::string::String>,
+        pub created_at: ::jiff::Timestamp,
+        pub expires_at: ::jiff::Timestamp,
+        pub id: ::std::string::String,
+        ///Its last four characters.
+        pub last4: ::std::string::String,
+        ///When it was last used, to the minute. Absent for one that never was.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub last_used_at: ::std::option::Option<::jiff::Timestamp>,
+        ///The address it was last used from.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub last_used_ip: ::std::option::Option<::std::string::String>,
+        pub name: ::std::string::String,
+        ///What the key starts with: `lsuk_` for a user's, `lssk_` for a service account's.
+        pub prefix: ::std::string::String,
+        ///The projects it works in when `all_projects` is false.
+        pub project_ids: ::std::vec::Vec<::std::string::String>,
+        /**A service account's key may read, in production environments too, the secrets its account was given. Always
+`false` for a user's key, which reads no secret anywhere.*/
+        pub reads_production: bool,
+        ///The key that takes its place, when it was replaced.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub replaced_by: ::std::option::Option<::std::string::String>,
+        ///The service account it acts as. Absent for a user's key.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub service_account_id: ::std::option::Option<::std::string::String>,
+        pub state: ApiKeyState,
+        ///The user it acts as. Absent for a service account's key.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub user_id: ::std::option::Option<::std::string::String>,
+    }
+    ///One page of a list. `next` is absent on the last page.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct PagedEnvironment {
         pub items: ::std::vec::Vec<PagedEnvironmentItemsItem>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -5738,6 +9138,7 @@ only; never the value.*/
     ///`PagedEnvironmentItemsItem`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct PagedEnvironmentItemsItem {
+        pub agent_limits: EnvironmentAgentLimits,
         pub created_at: ::jiff::Timestamp,
         pub description: ::std::string::String,
         pub id: ::std::string::String,
@@ -5745,6 +9146,8 @@ only; never the value.*/
         ///Tagged production: guarded in the console. Not tied to the environment's name or place.
         pub production: bool,
         pub project_id: ::std::string::String,
+        ///Changes to its secrets wait for approval.
+        pub require_approval: bool,
         /**Restricted: only the workspace's owners and admins, the project's admins and those
 granted it reach its secrets (PK-3).*/
         pub restricted: bool,
@@ -5831,6 +9234,10 @@ when they are not blocked.*/
         /**The groups the member is in, by name. Read on every plan: a workspace without the
 `groups` feature lists the groups it kept (often none) but cannot change them.*/
         pub groups: ::std::vec::Vec<MemberGroup>,
+        /**The projects they can open by a project role, a group or a grant, by name. Only in the list, for a caller who may
+view members, and only where members open the projects they were added to; owners and admins open every project.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub project_names: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
         pub role: OrgRole,
         ///The user's public id (`usr_` and 14 characters).
         pub user_id: ::std::string::String,
@@ -5845,6 +9252,8 @@ when they are not blocked.*/
     ///One org of `GET /v1/orgs`.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct PagedOrgListItemItemsItem {
+        ///The workspace keeps agent hooks on: the caller cannot turn them off in the desktop app.
+        pub agent_hooks_required: bool,
         ///The org's public id: the value of `X-Locksmith-Org` that selects it.
         pub id: ::std::string::String,
         pub name: ::std::string::String,
@@ -5872,6 +9281,46 @@ when they are not blocked.*/
     }
     ///One page of a list. `next` is absent on the last page.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct PagedScanFinding {
+        pub items: ::std::vec::Vec<PagedScanFindingItemsItem>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub next: ::std::option::Option<::std::string::String>,
+    }
+    ///One key found in one repository. Never the key.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct PagedScanFindingItemsItem {
+        ///The oldest commit that holds it, when it was found in history.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub commit: ::std::option::Option<::std::string::String>,
+        ///How sure the scan was: `high`, `medium` or `low`.
+        pub confidence: ::std::string::String,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub decided_at: ::std::option::Option<::jiff::Timestamp>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub decided_by: ::std::option::Option<::std::string::String>,
+        pub first_seen_at: ::jiff::Timestamp,
+        pub id: ::std::string::String,
+        pub last_seen_at: ::jiff::Timestamp,
+        pub line: i32,
+        ///The stored secrets that have it, at most 20, current ones first. Those the caller may not open are left out.
+        pub matches: ::std::vec::Vec<FoundSecret>,
+        ///Where it was first reported.
+        pub path: ::std::string::String,
+        ///How many places of the repository the last report found it in.
+        pub places: i32,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub reason: ::std::option::Option<::std::string::String>,
+        ///The rule that found it, such as `aws-access-token`.
+        pub rule: ::std::string::String,
+        ///The repository.
+        pub source: ::std::string::String,
+        pub source_id: ::std::string::String,
+        pub state: ::std::string::String,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub stored: ::std::option::Option<StoredMatch>,
+    }
+    ///One page of a list. `next` is absent on the last page.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct PagedSecret {
         pub items: ::std::vec::Vec<PagedSecretItemsItem>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -5880,6 +9329,9 @@ when they are not blocked.*/
     ///`PagedSecretItemsItem`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct PagedSecretItemsItem {
+        /**A cloud role: the gateway assumes a role in the customer's cloud account with its own identity, so there is no
+stored value and no versions, and `POST .../versions` answers `409`.*/
+        pub cloud_role: bool,
         pub created_at: ::jiff::Timestamp,
         /**A decoy planted by Security watch: every use is refused and raises an alert. Not one of the
 workspace's own secrets, so the console's counts leave it out. Only workspace owners and
@@ -5908,6 +9360,28 @@ it (PK-3). Its environment can be restricted as a whole too.*/
     }
     ///One page of a list. `next` is absent on the last page.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct PagedServiceAccount {
+        pub items: ::std::vec::Vec<PagedServiceAccountItemsItem>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub next: ::std::option::Option<::std::string::String>,
+    }
+    ///An identity for a CI job, a server or Terraform.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct PagedServiceAccountItemsItem {
+        pub created_at: ::jiff::Timestamp,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub created_by: ::std::option::Option<::std::string::String>,
+        pub id: ::std::string::String,
+        ///When it last signed in; null until it first does.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub last_used_at: ::std::option::Option<::jiff::Timestamp>,
+        pub name: ::std::string::String,
+        ///Since when it is paused; null while it works.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub paused_at: ::std::option::Option<::jiff::Timestamp>,
+    }
+    ///One page of a list. `next` is absent on the last page.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct PagedWorkloadIdentity {
         pub items: ::std::vec::Vec<PagedWorkloadIdentityItemsItem>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -5923,6 +9397,7 @@ exchange route.*/
 each of its agents is an agent of its own.*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub agent_id: ::std::option::Option<::std::string::String>,
+        ///The `aud` the external token must carry. For `wag`, the issuer URL to give the platform.
         pub audience: ::std::string::String,
         pub conditions: ::std::vec::Vec<ConditionView>,
         pub created_at: ::jiff::Timestamp,
@@ -5935,6 +9410,65 @@ each of its agents is an agent of its own.*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub last_used_at: ::std::option::Option<::jiff::Timestamp>,
         pub name: ::std::string::String,
+    }
+    ///`ParameterChangeKind`
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum ParameterChangeKind {
+        #[serde(rename = "added")]
+        Added,
+        #[serde(rename = "removed")]
+        Removed,
+        #[serde(rename = "changed")]
+        Changed,
+    }
+    impl ::std::fmt::Display for ParameterChangeKind {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Added => f.write_str("added"),
+                Self::Removed => f.write_str("removed"),
+                Self::Changed => f.write_str("changed"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for ParameterChangeKind {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "added" => Ok(Self::Added),
+                "removed" => Ok(Self::Removed),
+                "changed" => Ok(Self::Changed),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for ParameterChangeKind {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for ParameterChangeKind {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
     }
     ///A new password for the link's user. No `Debug`.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -6046,8 +9580,8 @@ with any other field is not shown.*/
         pub object_name: ::std::option::Option<::std::string::String>,
         ///RFC 3339, UTC.
         pub occurred_at: ::std::string::String,
-        /**Why the gateway refused a request: the ledger's outcome code (`no_grant`, `denied`,
-`denied_address`).*/
+        /**Why the gateway refused a request: what refused it (`rate_limited`, `approval_required`), else the ledger's
+outcome code (`no_grant`, `denied`, `denied_address`).*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub reason: ::std::option::Option<::std::string::String>,
         ///The secret a gateway event was about, by name (`production / STRIPE_KEY`).
@@ -6057,7 +9591,7 @@ with any other field is not shown.*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub stops: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     }
-    ///Who acted: a person (their email), an agent (its name) or Locksmith itself.
+    ///Who acted: a person (their email), an agent or a service account (its name) or Locksmith itself.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct PayloadActor {
         pub id: ::std::string::String,
@@ -6074,7 +9608,7 @@ with any other field is not shown.*/
     ///A plan of the catalog.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct Plan {
-        ///`free`, `team` or `enterprise`.
+        ///`free`, `team`, `business` or `enterprise`.
         pub id: ::std::string::String,
         pub name: ::std::string::String,
         ///Higher includes more.
@@ -6170,6 +9704,9 @@ with any other field is not shown.*/
     ///The JSON body of an error response.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct Problem {
+        ///With `approval-required`: the change that waits (`chg_...`).
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub change_id: ::std::option::Option<::std::string::String>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub detail: ::std::option::Option<::std::string::String>,
         pub status: i32,
@@ -6421,9 +9958,6 @@ counts. The open build answers `admin` everywhere for every member.*/
         pub capabilities: ProviderCapabilities,
         ///`cloud`, `ci`, `hosting`, `vault`, `database`, `platform` or `other`.
         pub category: ::std::string::String,
-        /**The scope fields the connection check needs (a repository-scoped token is checked on its repository): a new
-connection gives them in `check_scope`. Empty when the sign-in is checked alone.*/
-        pub check_scope: ::std::vec::Vec<::std::string::String>,
         ///Settings of a connection that are not secret (an instance URL, a region).
         pub config: ::std::vec::Vec<ProviderField>,
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -6441,6 +9975,61 @@ connection gives them in `check_scope`. Empty when the sign-in is checked alone.
     pub struct ProviderList {
         pub items: ::std::vec::Vec<ProviderInfo>,
     }
+    ///`PullSecrets`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct PullSecrets {
+        ///The lookup the operator derived from the cluster key: base64url (no padding) of 32 bytes.
+        pub lookup: crate::Sensitive,
+        ///The `state` of the last answer the operator wrote, to be told only when something changed.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub state: ::std::option::Option<::std::string::String>,
+    }
+    ///One secret, for the operator to open with the cluster key.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct PulledSecret {
+        ///What the envelope is bound to (opaque sealing data: base64url of 16 bytes), and its version.
+        pub bind_ref: ::std::string::String,
+        pub ciphertext: crate::Sensitive,
+        pub name: ::std::string::String,
+        pub version: i32,
+        pub wrapped_dek: crate::Sensitive,
+    }
+    ///`PulledSecrets`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct PulledSecrets {
+        ///Every secret of the environment that has a value, by name.
+        pub items: ::std::vec::Vec<PulledSecret>,
+        ///The other half of what the envelopes are bound to (opaque sealing data).
+        pub org_ref: ::std::string::String,
+        ///Names what this answer holds; it changes with any secret's name or version.
+        pub state: ::std::string::String,
+    }
+    ///One secret's newest value. Only the holder of the private key can open it.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct ReadSecret {
+        ///What the value is bound to, for the envelope. Not a public id.
+        pub bind_ref: ::std::string::String,
+        pub ciphertext: crate::Sensitive,
+        pub name: ::std::string::String,
+        pub version: i32,
+        ///The value's data key, sealed to the job's public key.
+        pub wrapped_dek: crate::Sensitive,
+    }
+    ///`ReadWorkspaceExport`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+    #[serde(deny_unknown_fields)]
+    pub struct ReadWorkspaceExport {
+        ///`next` of the page before. Omit for the first page.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub after: ::std::option::Option<::std::string::String>,
+    }
+    ///The recovery codes of an authenticator just turned on. No `Debug`.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct RecoveryCodes {
+        ///Each works once, in place of the app's code. Shown once.
+        pub recovery_codes: ::std::vec::Vec<::std::string::String>,
+    }
     ///`RegisteredClient`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct RegisteredClient {
@@ -6451,6 +10040,32 @@ connection gives them in `check_scope`. Empty when the sign-in is checked alone.
         pub redirect_uris: ::std::vec::Vec<::std::string::String>,
         pub response_types: ::std::vec::Vec<::std::string::String>,
         pub token_endpoint_auth_method: ::std::string::String,
+    }
+    ///`ReplaceApiKey`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+    #[serde(deny_unknown_fields)]
+    pub struct ReplaceApiKey {
+        ///Days until the new key ends, 1 to the workspace's `max_days`. Left out, it lasts as long as the old one did.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub expires_in_days: ::std::option::Option<i32>,
+        ///Hours the old key goes on working: 0, 24 or 168.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub overlap_hours: ::std::option::Option<i64>,
+    }
+    ///`ReportedFinding`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct ReportedFinding {
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub commit: ::std::option::Option<::std::string::String>,
+        pub confidence: FindingConfidence,
+        ///HMAC-SHA-256 of the key found, 64 hex characters.
+        pub fingerprint: ::std::string::String,
+        pub line: i32,
+        pub path: ::std::string::String,
+        ///How many places it is in.
+        pub places: i32,
+        pub rule: ::std::string::String,
     }
     /**What an app asked for in its `scope`: `<area>:<level>`, `environment:<id>` and `project:<id>` (a whole project:
 every environment of it). Unknown words are ignored, as OAuth allows.*/
@@ -6463,6 +10078,35 @@ every environment of it). Unknown words are ignored, as OAuth allows.*/
             ::std::string::String,
         >,
         pub project_ids: ::std::vec::Vec<::std::string::String>,
+    }
+    ///One of the secrets asked for.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct RequestedSecret {
+        pub id: ::std::string::String,
+        ///Its name when it was asked for.
+        pub name: ::std::string::String,
+    }
+    ///The MCP server asked for.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct RequestedServer {
+        ///The catalog entry, whose logo the console knows; unset for a custom server.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub catalog_key: ::std::option::Option<::std::string::String>,
+        ///A custom server's uploaded logo.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub icon: ::std::option::Option<::std::string::String>,
+        ///Unset when the workspace has no server like the one the agent named: there is nothing to approve.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub id: ::std::option::Option<::std::string::String>,
+        ///Its name now, or what the agent called it.
+        pub name: ::std::string::String,
+        ///How many tools a yes opens beyond what everyone like them has. Only while the request waits.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub opens: ::std::option::Option<i32>,
+        pub risk_max: RuleRisk,
+        ///How many tools stay closed after a yes. Only while the request waits.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub stays_closed: ::std::option::Option<i32>,
     }
     ///`Restriction`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -6602,12 +10246,178 @@ every environment of it). Unknown words are ignored, as OAuth allows.*/
             value.parse()
         }
     }
+    ///`RunPhase`
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum RunPhase {
+        #[serde(rename = "plan")]
+        Plan,
+        #[serde(rename = "apply")]
+        Apply,
+    }
+    impl ::std::fmt::Display for RunPhase {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Plan => f.write_str("plan"),
+                Self::Apply => f.write_str("apply"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for RunPhase {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "plan" => Ok(Self::Plan),
+                "apply" => Ok(Self::Apply),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for RunPhase {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for RunPhase {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///One key found in one repository. Never the key.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct ScanFinding {
+        ///The oldest commit that holds it, when it was found in history.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub commit: ::std::option::Option<::std::string::String>,
+        ///How sure the scan was: `high`, `medium` or `low`.
+        pub confidence: ::std::string::String,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub decided_at: ::std::option::Option<::jiff::Timestamp>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub decided_by: ::std::option::Option<::std::string::String>,
+        pub first_seen_at: ::jiff::Timestamp,
+        pub id: ::std::string::String,
+        pub last_seen_at: ::jiff::Timestamp,
+        pub line: i32,
+        ///The stored secrets that have it, at most 20, current ones first. Those the caller may not open are left out.
+        pub matches: ::std::vec::Vec<FoundSecret>,
+        ///Where it was first reported.
+        pub path: ::std::string::String,
+        ///How many places of the repository the last report found it in.
+        pub places: i32,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub reason: ::std::option::Option<::std::string::String>,
+        ///The rule that found it, such as `aws-access-token`.
+        pub rule: ::std::string::String,
+        ///The repository.
+        pub source: ::std::string::String,
+        pub source_id: ::std::string::String,
+        pub state: ::std::string::String,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub stored: ::std::option::Option<StoredMatch>,
+    }
+    ///What a job scans with. No `Debug`.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct ScanJob {
+        ///The key this repository's fingerprints are made with (HMAC-SHA-256), base64. It opens nothing.
+        pub fingerprint_key: ::std::string::String,
+        pub ignore_paths: ::std::vec::Vec<::std::string::String>,
+        pub rules_off: ::std::vec::Vec<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub seal_key: ::std::option::Option<SealKey>,
+    }
+    ///A job's proof of the repository it runs in. No `Debug`.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct ScanJobRequest {
+        ///The source's handle (`lscan_...`).
+        pub source: ::std::string::String,
+        ///The OIDC token GitHub Actions signed for this job, with the handle as its audience. Never stored or logged.
+        pub token: crate::Sensitive,
+    }
+    ///What a scan found. No `Debug`.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct ScanReport {
+        ///Up to 250, each key once, in a request of at most 100 KB. Empty when the scan found nothing.
+        pub findings: ::std::vec::Vec<ReportedFinding>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub sealed: ::std::option::Option<SealedFindings>,
+        ///The source's handle (`lscan_...`).
+        pub source: ::std::string::String,
+        ///As in `POST /v1/scan/jobs`.
+        pub token: crate::Sensitive,
+    }
+    ///`ScanReported`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct ScanReported {
+        ///Fingerprints of this report that a user closed: they need not fail the job.
+        pub closed: ::std::vec::Vec<::std::string::String>,
+        ///How many of them are new.
+        pub new: i64,
+        ///How many findings of the repository are open now.
+        pub open: i64,
+    }
+    ///`ScanSettings`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct ScanSettings {
+        ///Path patterns no scan reports, written as in `.gitignore`.
+        pub ignore_paths: ::std::vec::Vec<::std::string::String>,
+        /**Whether a scan sends what it finds, sealed so that only the gateway opens it, to tell which stored secret it is.
+On unless turned off. A `PUT` without it leaves it as it is.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub match_stored: ::std::option::Option<bool>,
+        ///Ids of the rules that are off, such as `generic-api-key`.
+        pub rules_off: ::std::vec::Vec<::std::string::String>,
+    }
+    ///A repository whose CI job scans it.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct ScanSource {
+        pub created_at: ::jiff::Timestamp,
+        ///What the repository's workflow names this source by. Not a secret.
+        pub handle: ::std::string::String,
+        pub id: ::std::string::String,
+        ///The commit the last report was for.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub last_commit: ::std::option::Option<::std::string::String>,
+        ///Absent until its job reports for the first time.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub last_report_at: ::std::option::Option<::jiff::Timestamp>,
+        ///`owner/name` on GitHub.
+        pub name: ::std::string::String,
+        ///Findings nobody closed yet.
+        pub open_findings: i64,
+    }
+    ///`ScanSourceList`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct ScanSourceList {
+        pub items: ::std::vec::Vec<ScanSource>,
+    }
     /**An environment's seal key: the public half and the core's hybrid signature over
 (org, environment, key id, public key). Public data only: the wrapped private key is never
 returned. The signature binds internal ids, which come as opaque `_ref` values (base64url of the 16 bytes).*/
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct SealKey {
-        ///The environment's public id.
+        ///The environment's public id; the workspace's for its own key (`/v1/integrations/seal-key`).
         pub environment_id: ::std::string::String,
         pub environment_ref: ::std::string::String,
         pub key_ref: ::std::string::String,
@@ -6618,9 +10428,22 @@ returned. The signature binds internal ids, which come as opaque `_ref` values (
         pub signature: ::std::string::String,
         pub signing_key_id: ::std::string::String,
     }
+    /**Found keys, sealed to the workspace's seal key and bound to the source (`ls_envelope::seal_found`). This API can
+open neither blob.*/
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct SealedFindings {
+        ///A0-7 `secret-payload` blob, base64.
+        pub ciphertext: crate::Sensitive,
+        ///A0-7 `dek-wrap` blob with alg_id 4 (HPKE with X-Wing), base64.
+        pub wrapped_dek: crate::Sensitive,
+    }
     ///`Secret`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct Secret {
+        /**A cloud role: the gateway assumes a role in the customer's cloud account with its own identity, so there is no
+stored value and no versions, and `POST .../versions` answers `409`.*/
+        pub cloud_role: bool,
         pub created_at: ::jiff::Timestamp,
         /**A decoy planted by Security watch: every use is refused and raises an alert. Not one of the
 workspace's own secrets, so the console's counts leave it out. Only workspace owners and
@@ -6646,6 +10469,12 @@ it (PK-3). Its environment can be restricted as a whole too.*/
         pub updated_at: ::jiff::Timestamp,
         ///Number of stored versions (`POST .../versions` adds one).
         pub version_count: i32,
+    }
+    ///A secret the account may read but which has nothing to give.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct SecretLeftOut {
+        pub name: ::std::string::String,
+        pub reason: LeftOut,
     }
     ///`SecretUsage`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -6756,6 +10585,77 @@ the browser (the seal key's opaque `key_ref`).*/
         ///The secret has more versions, older than these.
         pub truncated: bool,
     }
+    ///A write of a secret's value, by the name the client gave it. Never the value.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct SecretWrite {
+        ///The change that holds or held it. Only when not `saved`.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub change_id: ::std::option::Option<::std::string::String>,
+        pub client_ref: ::std::string::String,
+        pub state: SecretWriteState,
+        ///The version it became. Only when `saved`.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub version: ::std::option::Option<i32>,
+    }
+    ///What became of a write a client named.
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum SecretWriteState {
+        #[serde(rename = "saved")]
+        Saved,
+        #[serde(rename = "waiting_for_approval")]
+        WaitingForApproval,
+        #[serde(rename = "not_applied")]
+        NotApplied,
+    }
+    impl ::std::fmt::Display for SecretWriteState {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Saved => f.write_str("saved"),
+                Self::WaitingForApproval => f.write_str("waiting_for_approval"),
+                Self::NotApplied => f.write_str("not_applied"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for SecretWriteState {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "saved" => Ok(Self::Saved),
+                "waiting_for_approval" => Ok(Self::WaitingForApproval),
+                "not_applied" => Ok(Self::NotApplied),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for SecretWriteState {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for SecretWriteState {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
     ///`ServerAuth`
     #[derive(
         ::serde::Deserialize,
@@ -6774,12 +10674,15 @@ the browser (the seal key's opaque `key_ref`).*/
         None,
         #[serde(rename = "secret_header")]
         SecretHeader,
+        #[serde(rename = "oauth")]
+        Oauth,
     }
     impl ::std::fmt::Display for ServerAuth {
         fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
             match *self {
                 Self::None => f.write_str("none"),
                 Self::SecretHeader => f.write_str("secret_header"),
+                Self::Oauth => f.write_str("oauth"),
             }
         }
     }
@@ -6791,6 +10694,7 @@ the browser (the seal key's opaque `key_ref`).*/
             match value {
                 "none" => Ok(Self::None),
                 "secret_header" => Ok(Self::SecretHeader),
+                "oauth" => Ok(Self::Oauth),
                 _ => Err("invalid value".into()),
             }
         }
@@ -6816,13 +10720,17 @@ the browser (the seal key's opaque `key_ref`).*/
     #[serde(deny_unknown_fields)]
     pub struct ServerCredential {
         pub auth: ServerAuth,
+        /**Required for `oauth`: the caller's finished sign-in to this address (`POST /v1/mcp-servers/oauth-flows`). It
+becomes their own account there.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub flow_id: ::std::option::Option<::std::string::String>,
         ///Defaults to the catalog entry's, or `Authorization`.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub header: ::std::option::Option<::std::string::String>,
         ///Required for `secret_header`; a secret that no gateway binding and no other server uses.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub secret_id: ::std::option::Option<::std::string::String>,
-        ///Defaults to 1.
+        ///Leave out to always use the secret's newest version.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub secret_version: ::std::option::Option<i32>,
         ///Defaults to the catalog entry's, or `Bearer {secret}`.
@@ -6896,6 +10804,157 @@ the browser (the seal key's opaque `key_ref`).*/
             value.parse()
         }
     }
+    ///An identity for a CI job, a server or Terraform.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct ServiceAccount {
+        pub created_at: ::jiff::Timestamp,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub created_by: ::std::option::Option<::std::string::String>,
+        pub id: ::std::string::String,
+        ///When it last signed in; null until it first does.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub last_used_at: ::std::option::Option<::jiff::Timestamp>,
+        pub name: ::std::string::String,
+        ///Since when it is paused; null while it works.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub paused_at: ::std::option::Option<::jiff::Timestamp>,
+    }
+    ///What a service account may do in this API.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct ServiceAccountAccess {
+        /**Area to level (`none`, `view`, `change`, and `change_only` for `secrets`); an area left out is closed to it. At
+most `change` for `projects`, `secrets` and `agent_access`, and `view` for the other areas. Never a secret's
+value.*/
+        pub access: ::std::collections::HashMap<
+            ::std::string::String,
+            ::std::string::String,
+        >,
+        ///Every project of the workspace, new ones included. The areas that cover the whole workspace need it.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub all_projects: ::std::option::Option<bool>,
+        /**It may also make and remove agent identities and their trusted workloads, give and end access, and restrict
+secrets. Needs every project, and `agent_access` at `change`. Never the agents users connected.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub manage_agents: ::std::option::Option<bool>,
+        ///It may also change secrets in production environments and restricted ones.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub production: ::std::option::Option<bool>,
+        ///The projects it works in, when not in all.
+        #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+        pub project_ids: ::std::vec::Vec<::std::string::String>,
+    }
+    ///The values of one secret, or of every secret of one environment, which a service account may read.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct ServiceAccountGrant {
+        ///Not expired.
+        pub active: bool,
+        pub created_at: ::jiff::Timestamp,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub created_by: ::std::option::Option<::std::string::String>,
+        pub environment_id: ::std::string::String,
+        pub expires_at: ::jiff::Timestamp,
+        pub id: ::std::string::String,
+        ///Whether the environment's restricted secrets come with it.
+        pub includes_restricted: bool,
+        pub project_id: ::std::string::String,
+        ///The one secret; null for every secret of the environment, later ones included.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub secret_id: ::std::option::Option<::std::string::String>,
+    }
+    ///Every grant of a service account on the projects the caller manages.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct ServiceAccountGrants {
+        pub items: ::std::vec::Vec<ServiceAccountGrant>,
+    }
+    ///What a server without an identity token sends to sign in. No `Debug`.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct ServiceAccountKeyTokenRequest {
+        ///The service account's API key (`lssk_...`). Never stored or logged.
+        pub api_key: crate::Sensitive,
+        ///The X-Wing public key, in base64, of a key pair the caller made and keeps in memory. Values are sealed only to it.
+        pub public_key: ::std::string::String,
+    }
+    ///The one thing a caller chooses about the account itself.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct ServiceAccountName {
+        ///Unique in the workspace, at most 200 characters.
+        pub name: ::std::string::String,
+    }
+    ///`ServiceAccountRead`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct ServiceAccountRead {
+        ///The environment's name or its id (`env_...`).
+        pub environment: ::std::string::String,
+        ///The project's name or its id (`prj_...`).
+        pub project: ::std::string::String,
+        ///The X-Wing public key, in base64, that the token was made for.
+        pub public_key: ::std::string::String,
+        ///The names of the secrets, at most 100. Omit for every secret of the environment the account may read.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub secrets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    }
+    ///`ServiceAccountSecrets`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct ServiceAccountSecrets {
+        pub items: ::std::vec::Vec<ReadSecret>,
+        ///Only for a whole environment: a secret asked for by name that has no value to give refuses the read.
+        pub left_out: ::std::vec::Vec<SecretLeftOut>,
+        ///What the values are bound to, for the envelope. Not a public id.
+        pub org_ref: ::std::string::String,
+    }
+    ///A 15-minute token of a service account.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct ServiceAccountToken {
+        pub access_token: crate::Sensitive,
+        pub expires_at: ::jiff::Timestamp,
+        ///Seconds until it ends.
+        pub expires_in: i64,
+        /**Whether this was the first use of the identity token; always `true` for an API key. A token given on a repeat can never read a secret's value
+or send one out.*/
+        pub first_use: bool,
+        ///Always `Bearer`.
+        pub token_type: ::std::string::String,
+    }
+    ///What a job sends to sign in. No `Debug`.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct ServiceAccountTokenRequest {
+        /**The X-Wing public key, in base64, of a key pair the job made and keeps in memory. Values are sealed only to it.
+Without one the token can read no value.*/
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub public_key: ::std::option::Option<::std::string::String>,
+        ///The platform's identity token, made for this server's own address. Never stored or logged.
+        pub token: crate::Sensitive,
+        ///The trust's handle (`lst_...`). Not a secret.
+        pub trust: ::std::string::String,
+    }
+    ///One way for a service account to sign in.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct ServiceAccountTrust {
+        ///The audience the job must ask its platform to put in the identity token: this server's own address.
+        pub audience: ::std::string::String,
+        pub created_at: ::jiff::Timestamp,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub created_by: ::std::option::Option<::std::string::String>,
+        ///`lst_...`: what the job sends to say which trust it signs in through. Not a secret.
+        pub handle: ::std::string::String,
+        pub id: ::std::string::String,
+        ///The address whose keys sign the identity tokens.
+        pub issuer: ::std::string::String,
+        ///When it was last signed in through; null until it first is.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub last_used_at: ::std::option::Option<::jiff::Timestamp>,
+        pub trusted: Trusted,
+    }
+    ///Every trust of a service account.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct ServiceAccountTrusts {
+        pub items: ::std::vec::Vec<ServiceAccountTrust>,
+    }
     ///`SessionState`
     #[derive(
         ::serde::Deserialize,
@@ -6912,8 +10971,8 @@ the browser (the seal key's opaque `key_ref`).*/
     pub enum SessionState {
         #[serde(rename = "live")]
         Live,
-        #[serde(rename = "expired")]
-        Expired,
+        #[serde(rename = "ended")]
+        Ended,
         #[serde(rename = "revoked")]
         Revoked,
     }
@@ -6921,7 +10980,7 @@ the browser (the seal key's opaque `key_ref`).*/
         fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
             match *self {
                 Self::Live => f.write_str("live"),
-                Self::Expired => f.write_str("expired"),
+                Self::Ended => f.write_str("ended"),
                 Self::Revoked => f.write_str("revoked"),
             }
         }
@@ -6933,7 +10992,7 @@ the browser (the seal key's opaque `key_ref`).*/
         ) -> ::std::result::Result<Self, self::error::ConversionError> {
             match value {
                 "live" => Ok(Self::Live),
-                "expired" => Ok(Self::Expired),
+                "ended" => Ok(Self::Ended),
                 "revoked" => Ok(Self::Revoked),
                 _ => Err("invalid value".into()),
             }
@@ -7146,7 +11205,8 @@ the browser (the seal key's opaque `key_ref`).*/
         ///The saved secret's name (a pasted value has none).
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub secret_name: ::std::option::Option<::std::string::String>,
-        ///`active`, `expired`, `used` (no views left) or `revoked`.
+        /**`active`, `expired`, `used` (no views left), `revoked`, `preparing` (its key is being sealed) or `failed` (that
+never finished, so the link opens nothing).*/
         pub state: ::std::string::String,
         ///The version shared (1 for a pasted value).
         pub version: i32,
@@ -7173,6 +11233,10 @@ the browser (the seal key's opaque `key_ref`).*/
     pub struct SignInCode {
         ///The user asks for a code at every sign-in, in every workspace.
         pub ask_every_sign_in: bool,
+        ///The code comes from the user's authenticator app (or is one of their recovery codes): none is sent by email.
+        pub authenticator: bool,
+        ///The user can set up an authenticator app here.
+        pub can_add_authenticator: bool,
         ///This Locksmith can send email. Without it no code can be sent.
         pub can_send: bool,
         ///When the code sent last stops working, while it still can be entered.
@@ -7183,6 +11247,9 @@ the browser (the seal key's opaque `key_ref`).*/
         pub email_hint: ::std::option::Option<::std::string::String>,
         ///This sign-in entered a right code.
         pub proven: bool,
+        ///How many recovery codes still work. Null without an authenticator app.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub recovery_codes_left: ::std::option::Option<u64>,
         ///When another code can be sent. Null: now.
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub send_after: ::std::option::Option<::jiff::Timestamp>,
@@ -7263,6 +11330,8 @@ issuer gives a company's provider.*/
         Trial,
         #[serde(rename = "billing")]
         Billing,
+        #[serde(rename = "linked")]
+        Linked,
     }
     impl ::std::fmt::Display for Source {
         fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -7271,6 +11340,7 @@ issuer gives a company's provider.*/
                 Self::Assigned => f.write_str("assigned"),
                 Self::Trial => f.write_str("trial"),
                 Self::Billing => f.write_str("billing"),
+                Self::Linked => f.write_str("linked"),
             }
         }
     }
@@ -7284,6 +11354,7 @@ issuer gives a company's provider.*/
                 "assigned" => Ok(Self::Assigned),
                 "trial" => Ok(Self::Trial),
                 "billing" => Ok(Self::Billing),
+                "linked" => Ok(Self::Linked),
                 _ => Err("invalid value".into()),
             }
         }
@@ -7297,6 +11368,61 @@ issuer gives a company's provider.*/
         }
     }
     impl ::std::convert::TryFrom<::std::string::String> for Source {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    ///Whether a found key is a stored secret.
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum StoredMatch {
+        #[serde(rename = "current")]
+        Current,
+        #[serde(rename = "old")]
+        Old,
+    }
+    impl ::std::fmt::Display for StoredMatch {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Current => f.write_str("current"),
+                Self::Old => f.write_str("old"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for StoredMatch {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "current" => Ok(Self::Current),
+                "old" => Ok(Self::Old),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for StoredMatch {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for StoredMatch {
         type Error = self::error::ConversionError;
         fn try_from(
             value: ::std::string::String,
@@ -7541,6 +11667,9 @@ Unset when nothing is planned (it is up to date, `auto_sync` is off, or it stopp
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct ToolAnswer {
         pub decision: McpToolDecision,
+        /**The tool changed since its review and the server holds this agent's calls for it (`when_tool_changes`): without
+that the answer would be another.*/
+        pub held_for_change: bool,
         pub name: ::std::string::String,
         /**Why: `default` when the server's default access decided an allowed or approved tool; for a hidden tool,
 `server_off`, `no_rule` (no exception covers it and the default hides it) or `denied`.*/
@@ -7811,15 +11940,90 @@ Unset when nothing is planned (it is up to date, `auto_sync` is off, or it stopp
             value.parse()
         }
     }
+    ///The job, run or workload that may sign in, in the words of its platform.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(tag = "platform")]
+    pub enum Trusted {
+        /**GitHub Actions on github.com. Needs an environment, a branch or both. Runs of `pull_request`,
+`pull_request_target`, `issue_comment` and other events an outsider can cause are always refused.*/
+        #[serde(rename = "github")]
+        Github {
+            ///The one branch the run must be on, by its name.
+            #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+            branch: ::std::option::Option<::std::string::String>,
+            ///The GitHub environment the job must name.
+            #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+            environment: ::std::option::Option<::std::string::String>,
+            ///`owner/name`.
+            repository: ::std::string::String,
+            ///The repository's number, because a name can be taken over by another owner.
+            repository_id: ::std::string::String,
+        },
+        /**GitLab CI/CD. Needs an environment, a branch or both, and always a protected branch or tag. Merge request
+pipelines are always refused.*/
+        #[serde(rename = "gitlab")]
+        Gitlab {
+            #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+            branch: ::std::option::Option<::std::string::String>,
+            #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+            environment: ::std::option::Option<::std::string::String>,
+            ///Your own GitLab's address. Without one it is `https://gitlab.com`.
+            #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+            issuer: ::std::option::Option<::std::string::String>,
+            ///The project's number.
+            project_id: ::std::string::String,
+        },
+        ///A run of one HCP Terraform or Terraform Enterprise workspace.
+        #[serde(rename = "hcp_terraform")]
+        HcpTerraform {
+            ///Your Terraform Enterprise's address. Without one it is `https://app.terraform.io`.
+            #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+            issuer: ::std::option::Option<::std::string::String>,
+            ///`org-...`.
+            organization_id: ::std::string::String,
+            run_phase: RunPhase,
+            ///`ws-...`.
+            workspace_id: ::std::string::String,
+        },
+        ///Any other issuer of your own, such as a Kubernetes cluster.
+        #[serde(rename = "oidc")]
+        Oidc {
+            ///Other claims that must have exactly these values.
+            #[serde(
+                default,
+                skip_serializing_if = "::std::collections::HashMap::is_empty"
+            )]
+            claims: ::std::collections::HashMap<
+                ::std::string::String,
+                ::std::string::String,
+            >,
+            issuer: ::std::string::String,
+            ///The exact `sub`.
+            subject: ::std::string::String,
+        },
+    }
     ///How many the workspace has now, for the limits the API counts.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct Usage {
+        ///Certificates that are neither revoked nor past their end.
+        pub active_certificates: i64,
         pub agents: i64,
+        ///Certificate authorities that are not disabled.
+        pub certificate_authorities: i64,
         ///KMS keys, except those whose deletion date has passed.
         pub kms_keys: i64,
         ///Successful KMS operations this calendar month (UTC).
         pub kms_operations_this_month: i64,
+        ///Connected MCP servers.
+        pub mcp_servers: i64,
         pub projects: i64,
+        ///Repositories scanned for secrets.
+        pub scan_repositories: i64,
+        pub service_accounts: i64,
+        ///Share links that still open.
+        pub share_links: i64,
+        ///Syncs of an environment to another system.
+        pub syncs: i64,
         ///Members, and invites still open.
         pub users: i64,
         pub workload_identities: i64,
@@ -7848,6 +12052,7 @@ exchange route.*/
 each of its agents is an agent of its own.*/
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub agent_id: ::std::option::Option<::std::string::String>,
+        ///The `aud` the external token must carry. For `wag`, the issuer URL to give the platform.
         pub audience: ::std::string::String,
         pub conditions: ::std::vec::Vec<ConditionView>,
         pub created_at: ::jiff::Timestamp,
@@ -7869,6 +12074,97 @@ each of its agents is an agent of its own.*/
         pub policy: ::std::string::String,
         ///The external OIDC token (GitHub Actions or Kubernetes). Used once, never stored or logged.
         pub token: crate::Sensitive,
+    }
+    ///One ask to export every value of the workspace. It holds no value.
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct WorkspaceExport {
+        ///The command shows it and the console shows it: approve only when they are the same.
+        pub code: crate::Sensitive,
+        pub created_at: ::jiff::Timestamp,
+        ///When it can no longer be approved, or once approved, no longer read.
+        pub expires_at: ::jiff::Timestamp,
+        pub id: ::std::string::String,
+        ///How many secrets with a value it would export now.
+        pub item_count: i64,
+        pub state: ExportState,
+    }
+    ///`WorkspaceExportPage`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct WorkspaceExportPage {
+        pub items: ::std::vec::Vec<ExportedSecret>,
+        pub left_out: ::std::vec::Vec<ExportLeftOut>,
+        ///Send it as `after` for the next page. Null on the last one.
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        pub next: ::std::option::Option<::std::string::String>,
+        ///What the values are bound to, for the envelope. Not a public id.
+        pub org_ref: ::std::string::String,
+    }
+    ///What deleting the account does to one workspace.
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum WorkspaceFate {
+        #[serde(rename = "left")]
+        Left,
+        #[serde(rename = "deleted")]
+        Deleted,
+        #[serde(rename = "needs_owner")]
+        NeedsOwner,
+        #[serde(rename = "install")]
+        Install,
+        #[serde(rename = "kept")]
+        Kept,
+    }
+    impl ::std::fmt::Display for WorkspaceFate {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Left => f.write_str("left"),
+                Self::Deleted => f.write_str("deleted"),
+                Self::NeedsOwner => f.write_str("needs_owner"),
+                Self::Install => f.write_str("install"),
+                Self::Kept => f.write_str("kept"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for WorkspaceFate {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "left" => Ok(Self::Left),
+                "deleted" => Ok(Self::Deleted),
+                "needs_owner" => Ok(Self::NeedsOwner),
+                "install" => Ok(Self::Install),
+                "kept" => Ok(Self::Kept),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for WorkspaceFate {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for WorkspaceFate {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
     }
     ///The workspace's live holds, oldest first. Empty when nothing is stopped.
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -8208,12 +12504,14 @@ Lists the grants on projects the caller manages, and the grants to the caller or
 Sends a `GET` request to `/v1/access-grants`
 
 Arguments:
+- `cursor`: Opaque cursor: the `next` value of the previous page.
 - `project_id`: Only grants in this project.
 - `secret_id`: Only grants on this secret, or on its whole environment.
 - `user_id`: Only grants to this member (not through a group), by user public id.
 */
     pub async fn list_access_grants<'a>(
         &'a self,
+        cursor: Option<&'a str>,
         project_id: Option<&'a str>,
         secret_id: Option<&'a str>,
         user_id: Option<&'a str>,
@@ -8233,6 +12531,7 @@ Arguments:
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
+            .query(&QueryParam::new("cursor", &cursor))
             .query(&QueryParam::new("project_id", &project_id))
             .query(&QueryParam::new("secret_id", &secret_id))
             .query(&QueryParam::new("user_id", &user_id))
@@ -8404,6 +12703,424 @@ Arguments:
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    /**List requests for access
+
+Newest first: the caller's own, their agents', those they answered, and, for a project's admins, an MCP server's stewards, the workspace's owners and admins and a user's manager, those they may answer. An agent's request that its user has not sent on is shown to that user alone.
+
+Sends a `GET` request to `/v1/access-requests`
+
+Arguments:
+- `cursor`: Opaque cursor: the `next` value of the previous page.
+- `for_`: `me`: the caller's own and their agents'. `approval`: those that wait for the caller's answer. Omit for every one
+they may see.
+- `limit`: Page size, 1 to 100 (default 50).
+- `waiting`: `true`: only those that wait for an answer. `false`: only those that do not any more.
+*/
+    pub async fn list_access_requests<'a>(
+        &'a self,
+        cursor: Option<&'a str>,
+        for_: Option<types::ListAccessRequestsFor>,
+        limit: Option<i32>,
+        waiting: Option<bool>,
+    ) -> Result<ResponseValue<types::PagedAccessRequest>, Error<types::Problem>> {
+        let url = format!("{}/v1/access-requests", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .query(&QueryParam::new("cursor", &cursor))
+            .query(&QueryParam::new("for", &for_))
+            .query(&QueryParam::new("limit", &limit))
+            .query(&QueryParam::new("waiting", &waiting))
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "list_access_requests",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Ask for access to secrets, a whole environment or an MCP server, for a while
+
+For the caller, and so for the agents that follow them. The project's admins (for an MCP server its stewards) and the workspace's owners and admins may answer. Where the workspace knows who the caller's manager is and they may use it themselves (never production, a restricted secret or `destructive`), the manager may too and is asked first, the others after four hours; otherwise everyone who may answer is asked at once. A request for an MCP server that would open no more tools is refused (`409`). Asking again for what already waits answers the same request (`200`). `404` for a secret or environment the caller does not see, `409` when they have the access already or were denied it in the last hour, `429` with 20 requests waiting.
+
+Sends a `POST` request to `/v1/access-requests`
+
+*/
+    pub async fn create_access_request<'a>(
+        &'a self,
+        body: &'a types::NewAccessRequest,
+    ) -> Result<ResponseValue<types::AccessRequest>, Error<types::Problem>> {
+        let url = format!("{}/v1/access-requests", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "create_access_request",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            201u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**One request for access
+
+Sends a `GET` request to `/v1/access-requests/{request_id}`
+
+Arguments:
+- `request_id`: Request id
+*/
+    pub async fn get_access_request<'a>(
+        &'a self,
+        request_id: &'a str,
+    ) -> Result<ResponseValue<types::AccessRequest>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/access-requests/{}", self.baseurl, crate::management::path_segment(& request_id
+            .to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "get_access_request",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Approve or deny a request for access
+
+By a project's admin (for an MCP server one of its stewards), a workspace owner or admin, or the manager of the user it is for where they may use it themselves outside production, and never by the user it is for; an agent's own user approves it when they have the access themselves. The access starts at once, is for exactly what was asked, and ends after `minutes`, or the time asked for. Approving access to production, or to an MCP server's `destructive` tools, takes a code entered in the last 10 minutes from a user with two-factor authentication on (`403` step-up-required). `409` when it was answered already.
+
+Sends a `POST` request to `/v1/access-requests/{request_id}/decision`
+
+Arguments:
+- `request_id`: Request id
+- `body`
+*/
+    pub async fn decide_access_request<'a>(
+        &'a self,
+        request_id: &'a str,
+        body: &'a types::AccessAnswer,
+    ) -> Result<ResponseValue<types::AccessRequest>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/access-requests/{}/decision", self.baseurl, crate::management::path_segment(& request_id
+            .to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "decide_access_request",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**End the access a request gave, before its time
+
+By the user who has it or whose agent has it, whoever approved it, and those who may answer a request like it; an agent's also by whoever may stop agents. The gateway follows within 10 seconds. `409` when it is over already.
+
+Sends a `POST` request to `/v1/access-requests/{request_id}/end`
+
+Arguments:
+- `request_id`: Request id
+*/
+    pub async fn end_access_request<'a>(
+        &'a self,
+        request_id: &'a str,
+    ) -> Result<ResponseValue<types::AccessRequest>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/access-requests/{}/end", self.baseurl, crate::management::path_segment(& request_id
+            .to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "end_access_request",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Ask for more time
+
+A new request for the same access, which names this one (`extends_id`) and is answered like any other. The access there is ends on time when nobody answers. `409` when it is over: ask anew.
+
+Sends a `POST` request to `/v1/access-requests/{request_id}/extend`
+
+Arguments:
+- `request_id`: Request id
+- `body`
+*/
+    pub async fn extend_access_request<'a>(
+        &'a self,
+        request_id: &'a str,
+        body: &'a types::MoreTime,
+    ) -> Result<ResponseValue<types::AccessRequest>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/access-requests/{}/extend", self.baseurl, crate::management::path_segment(& request_id
+            .to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "extend_access_request",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            201u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Send your agent's request to whoever may give the access
+
+For the user whose agent asked, when they do not have the access themselves. The access, if approved, is that agent's alone. `409` when they have it (they approve it themselves), and when a yes would give nothing.
+
+Sends a `POST` request to `/v1/access-requests/{request_id}/send`
+
+Arguments:
+- `request_id`: Request id
+*/
+    pub async fn send_access_request<'a>(
+        &'a self,
+        request_id: &'a str,
+    ) -> Result<ResponseValue<types::AccessRequest>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/access-requests/{}/send", self.baseurl, crate::management::path_segment(& request_id
+            .to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "send_access_request",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Take back a request that waits
+
+For the user it is for, or whose agent asked. `409` when it was answered already.
+
+Sends a `POST` request to `/v1/access-requests/{request_id}/withdraw`
+
+Arguments:
+- `request_id`: Request id
+*/
+    pub async fn withdraw_access_request<'a>(
+        &'a self,
+        request_id: &'a str,
+    ) -> Result<ResponseValue<types::AccessRequest>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/access-requests/{}/withdraw", self.baseurl, crate::management::path_segment(& request_id
+            .to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "withdraw_access_request",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     /**Search recent log events. Needs diagnostics.export (owners and admins); self-hosted installs only
 
 Newest first, from the in-memory ring of this API process (the last `LOCKSMITH_LOG_RING_SIZE` events it logged, 10,000 by default; the gateway and the core keep their own). Every value was redacted when it was logged. Reading is an audit-ledger event (`diagnostics.logs_viewed`), written at most once every ten minutes per caller and API process. A shared install answers 404.
@@ -8551,7 +13268,7 @@ Arguments:
     }
     /**List agents' actions that wait for a person's yes
 
-Newest first. Workspace owners and admins see every agent's; anyone else sees the approvals of their own agents (the ones they connected or registered). An open approval past its end is closed (`expired`) first.
+Newest first. Workspace owners and admins see every agent's; anyone else sees the approvals of their own agents (the ones they connected or registered) and those they were chosen to approve. An open approval past its end is closed (`expired`) first.
 
 Sends a `GET` request to `/v1/agent-approvals`
 
@@ -8559,7 +13276,7 @@ Arguments:
 - `agent_id`: Only one agent's.
 - `cursor`: Opaque cursor: the `next` value of the previous page.
 - `limit`: Page size, 1 to 100 (default 50).
-- `state`: Only approvals in this state (`open`, `approved`, `denied`, `expired`, `withdrawn`).
+- `state`: Only approvals in this state (`open`, `approved`, `denied`, `expired`).
 */
     pub async fn list_agent_approvals<'a>(
         &'a self,
@@ -8609,7 +13326,7 @@ Arguments:
     }
     /**Let an agent's held call through
 
-`call` lets that exact call through once, within an hour; `rule` lets any call the same rule holds through for `hours` (1 to 24). The agent calls again. Workspace owners and admins, and the agent's own people: the people who may change its limits. `409` when it is no longer open.
+`call` lets that exact call through once, within an hour; `rule` lets any call to the same method, host and path that the same rule holds through for `hours` (1 to 24) or `minutes` (15 to 1440); a `DELETE` is approved one call at a time (`can_approve_for_a_while`). Approving a `DELETE` in a production environment takes a code entered in the last 10 minutes from a user with two-factor authentication on (`403` step-up-required). The agent calls again. Workspace owners and admins, and the agent's own users: the people who may change its limits. Where an owner or admin set a limit that asks first, the agent's own users may not (`403`, see `can_approve`). Where approvers were chosen (`chosen_approvers`), they may in place of the agent's own users. Where an approval policy asks for several approvals (`approvals_needed`), each user gives one and the answer stays `open` until the last, whose `scope` and time hold; such an approval lasts an hour at most. `409` when it is no longer open.
 
 Sends a `POST` request to `/v1/agent-approvals/{approval_id}/approve`
 
@@ -8663,7 +13380,7 @@ Arguments:
     }
     /**Refuse an agent's held call
 
-The same call is refused for an hour without a new approval. The same people as approving. `409` when it is no longer open.
+The same call is refused for an hour without a new approval. Workspace owners and admins, the agent's own users and the users chosen to approve its calls. `409` when it is no longer open.
 
 Sends a `POST` request to `/v1/agent-approvals/{approval_id}/deny`
 
@@ -8715,13 +13432,65 @@ Arguments:
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    /**List the grants of every agent (including expired ones)
+
+What `GET /v1/agents/{agent_id}/grants` answers for each agent of the agents list, up to 2000 grants at a time. A page can hold few grants or none and still have a next one.
+
+Sends a `GET` request to `/v1/agent-grants`
+
+Arguments:
+- `cursor`: Opaque cursor: the `next` value of the previous page.
+*/
+    pub async fn list_all_agent_grants<'a>(
+        &'a self,
+        cursor: Option<&'a str>,
+    ) -> Result<ResponseValue<types::PagedAgentGrant>, Error<types::Problem>> {
+        let url = format!("{}/v1/agent-grants", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .query(&QueryParam::new("cursor", &cursor))
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "list_all_agent_grants",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     /**What is known about each agent
 
 Sends a `GET` request to `/v1/agent-profiles`
 
+Arguments:
+- `cursor`: Opaque cursor: the `next` value of the previous page.
 */
     pub async fn list_agent_profiles<'a>(
         &'a self,
+        cursor: Option<&'a str>,
     ) -> Result<ResponseValue<types::AgentProfileList>, Error<types::Problem>> {
         let url = format!("{}/v1/agent-profiles", self.baseurl,);
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
@@ -8738,6 +13507,7 @@ Sends a `GET` request to `/v1/agent-profiles`
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
+            .query(&QueryParam::new("cursor", &cursor))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -8862,9 +13632,13 @@ Arguments:
 
 Sends a `GET` request to `/v1/agent-sessions`
 
+Arguments:
+- `conversation`: The agent's own id of a conversation, as in its recordings: only its sessions, however long ago they ended. There
+is more than one when the agent went on after one was revoked.
 */
     pub async fn list_agent_sessions<'a>(
         &'a self,
+        conversation: Option<&'a str>,
     ) -> Result<ResponseValue<types::AgentSessionList>, Error<types::Problem>> {
         let url = format!("{}/v1/agent-sessions", self.baseurl,);
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
@@ -8881,6 +13655,7 @@ Sends a `GET` request to `/v1/agent-sessions`
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
+            .query(&QueryParam::new("conversation", &conversation))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -9594,7 +14369,7 @@ Arguments:
     }
     /**Limit what an agent can do with one grant
 
-The same rules as an agent's limits, on one grant: a key, or a whole environment or project. Both the agent's and the grant's limits must allow a call. A key an agent gets from its person is no grant of its own: limit the agent instead (`404`). Workspace owners and admins, and the agent's own users; limits an owner or admin set can be changed or taken off only by an owner or admin (`403`).
+The same rules as an agent's limits, on one grant: a key, or a whole environment or project. Both the agent's and the grant's limits must allow a call. Limits an owner or admin set on a whole environment or project also hold for a key in it that the agent has a grant of its own on, unless an owner or admin set limits on that grant too. A key an agent gets from its person is no grant of its own: limit the agent instead (`404`). Workspace owners and admins, and the agent's own users; limits an owner or admin set can be changed or taken off only by an owner or admin (`403`).
 
 Sends a `PUT` request to `/v1/agents/{agent_id}/grants/{grant_id}/limits`
 
@@ -9650,7 +14425,7 @@ Arguments:
     }
     /**Limit what an agent can do
 
-Rules on every call the agent relays, whatever grant it uses (its person's access included): by method, upstream host and path, each allows (optionally at most so many calls a second, minute or hour), waits for a person's approval or denies. The first matching rule decides; once there is a rule, a call that matches none is denied. `null` takes the limits off. Workspace owners and admins, and the agent's own users; limits an owner or admin set can be changed or taken off only by an owner or admin (`403`). The gateway applies a change within its grant cache (10 seconds); a rate is counted by each gateway on its own.
+Rules on every call the agent relays, whatever grant it uses (its person's access included): by method, upstream host and path, each allows (optionally at most so many calls a second, minute or hour), waits for a person's approval or denies. The first matching rule decides; once there is a rule, a call that matches none is denied. The rules speak of HTTP calls: a version 2 document also says what holds for Git (`approve_delete` asks before a push that removes a branch or tag, or may drop commits), databases, cloud credentials and MCP servers, and a version 1 document with rules refuses these. `null` takes the limits off. Workspace owners and admins, and the agent's own users; limits an owner or admin set can be changed or taken off only by an owner or admin (`403`). The gateway applies a change within its grant cache (10 seconds); a rate is counted by each gateway on its own.
 
 Sends a `PUT` request to `/v1/agents/{agent_id}/limits`
 
@@ -9787,13 +14562,401 @@ Sends a `POST` request to `/v1/announcements/seen`
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    /**List API keys
+
+Your own keys in this workspace, oldest first, or with `all=true` those of every user and service account (owners and admins). One that ended stays for 90 days. The keys themselves are never shown again.
+
+Sends a `GET` request to `/v1/api-keys`
+
+Arguments:
+- `all`: Every user's keys instead of only your own (owners and admins).
+- `cursor`: Opaque cursor: the `next` value of the previous page.
+- `limit`: Page size, 1 to 100 (default 50).
+*/
+    pub async fn list_api_keys<'a>(
+        &'a self,
+        all: Option<bool>,
+        cursor: Option<&'a str>,
+        limit: Option<i32>,
+    ) -> Result<ResponseValue<types::PagedApiKey>, Error<types::Problem>> {
+        let url = format!("{}/v1/api-keys", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .query(&QueryParam::new("all", &all))
+            .query(&QueryParam::new("cursor", &cursor))
+            .query(&QueryParam::new("limit", &limit))
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "list_api_keys",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Create an API key
+
+The key calls this API as you, in this workspace, with less than you may do: it never reads a secret's value, gives access, manages users or makes keys. Made in the console only, and needs a code entered in the last 10 minutes (`403` step-up-required). You are emailed. `409` when you have 10.
+
+Sends a `POST` request to `/v1/api-keys`
+
+*/
+    pub async fn create_api_key<'a>(
+        &'a self,
+        body: &'a types::NewApiKey,
+    ) -> Result<ResponseValue<types::CreatedApiKey>, Error<types::Problem>> {
+        let url = format!("{}/v1/api-keys", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "create_api_key",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            201u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Get the API key in use
+
+The key the request came with: who it acts as, what it may do and when it ends. `404` for a request without one.
+
+Sends a `GET` request to `/v1/api-keys/current`
+
+*/
+    pub async fn get_current_api_key<'a>(
+        &'a self,
+    ) -> Result<ResponseValue<types::ApiKey>, Error<types::Problem>> {
+        let url = format!("{}/v1/api-keys/current", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "get_current_api_key",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Revoke an API key you found
+
+For anyone who comes across a key where it should not be: needs no sign-in, only the key. It stops working at once and its user is emailed, or the owners and admins for a service account's. The answer is the same for a key that never worked.
+
+Sends a `POST` request to `/v1/api-keys/revoke`
+
+*/
+    pub async fn revoke_found_api_key<'a>(
+        &'a self,
+        body: &'a types::FoundApiKey,
+    ) -> Result<ResponseValue<()>, Error<types::Problem>> {
+        let url = format!("{}/v1/api-keys/revoke", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "revoke_found_api_key",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            204u16 => Ok(ResponseValue::empty(response)),
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Get the rules for users' API keys
+
+Sends a `GET` request to `/v1/api-keys/settings`
+
+*/
+    pub async fn get_api_key_settings<'a>(
+        &'a self,
+    ) -> Result<ResponseValue<types::ApiKeySettings>, Error<types::Problem>> {
+        let url = format!("{}/v1/api-keys/settings", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "get_api_key_settings",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Set the rules for users' API keys
+
+Owners and admins. Each field is optional. `enabled: false` stops every user's key at once and keeps them, so `true` brings them back. `max_days` applies to keys made from now on, and with `shorten_existing` to the ones that outlast it too: they end no sooner than 7 days from now, and their users are told.
+
+Sends a `PUT` request to `/v1/api-keys/settings`
+
+*/
+    pub async fn set_api_key_settings<'a>(
+        &'a self,
+        body: &'a types::NewApiKeySettings,
+    ) -> Result<ResponseValue<types::ApiKeySettings>, Error<types::Problem>> {
+        let url = format!("{}/v1/api-keys/settings", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .put(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "set_api_key_settings",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Revoke an API key
+
+The next request with it is refused. Your own key, or for owners and admins any user's or service account's. Revoking one that ended already changes nothing.
+
+Sends a `DELETE` request to `/v1/api-keys/{api_key_id}`
+
+Arguments:
+- `api_key_id`: API key id
+*/
+    pub async fn revoke_api_key<'a>(
+        &'a self,
+        api_key_id: &'a str,
+    ) -> Result<ResponseValue<()>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/api-keys/{}", self.baseurl, crate::management::path_segment(& api_key_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .delete(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "revoke_api_key",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            204u16 => Ok(ResponseValue::empty(response)),
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Replace an API key
+
+Makes a key with the same name and access as one of yours, or for owners and admins as a service account's, for `expires_in_days` or as long as the old one lasted. The old one ends now, or after `overlap_hours` so that you can change it where it is used. Made in the console only, and needs a code entered in the last 10 minutes (`403` step-up-required). `409` for a key that was revoked or replaced.
+
+Sends a `POST` request to `/v1/api-keys/{api_key_id}/replace`
+
+Arguments:
+- `api_key_id`: API key id
+- `body`
+*/
+    pub async fn replace_api_key<'a>(
+        &'a self,
+        api_key_id: &'a str,
+        body: &'a types::ReplaceApiKey,
+    ) -> Result<ResponseValue<types::CreatedApiKey>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/api-keys/{}/replace", self.baseurl, crate::management::path_segment(& api_key_id
+            .to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "replace_api_key",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            201u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     /**List audit events, newest first
 
 Sends a `GET` request to `/v1/audit/events`
 
 Arguments:
-- `actor`: Actors, comma-separated: `agent:<id>`, `user:<id>` or `service:<code>`.
-- `actor_type`: Kinds of actor, comma-separated: `agent`, `user` or `service`.
+- `actor`: Actors, comma-separated: `agent:<id>`, `user:<id>`, `serviceaccount:<id>` or `service:<code>`.
+- `actor_type`: Kinds of actor, comma-separated: `agent`, `user`, `serviceaccount` or `service`.
 - `category`: Areas of the console, comma-separated: `secrets` (secret values and versions, and who may
 read them), `gateway` (agents, sessions, grants, bindings and every call the gateway made)
 or `workspace` (sign-ins, users, groups, roles and workspace settings). Every code is in
@@ -9802,7 +14965,7 @@ exactly one area; a code no area names is in `workspace`.
 - `environment`: Environment ids, comma-separated: only events about their secrets, like `project`.
 - `from`: RFC 3339; events at or after it.
 - `kind`: Event codes, comma-separated. `relay.*` matches every code that starts with `relay.`.
-- `limit`: Page size, 1 to 100 (default 50).
+- `limit`: Page size, 1 to 1000 (default 50).
 - `project`: Project ids, comma-separated: only events about their secrets (the secret is the target or is
 named in the attributes).
 - `q`: Text to find, case-insensitive, in the code, actor, target or attributes, or in the name of the
@@ -10017,7 +15180,50 @@ Sends a `GET` request to `/v1/bindings`
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
-    /**Connect the workspace or one project to another system (those who manage the project; for every project, owners and admins)
+    /**Every connection of the workspace, with a project or without (owners and admins)
+
+Sends a `GET` request to `/v1/connections`
+
+*/
+    pub async fn list_workspace_connections<'a>(
+        &'a self,
+    ) -> Result<ResponseValue<types::ConnectionList>, Error<types::Problem>> {
+        let url = format!("{}/v1/connections", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "list_workspace_connections",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Connect the workspace or one project to another system (those who manage the project; with no project or for every project, owners and admins)
 
 Sends a `POST` request to `/v1/connections`
 
@@ -10212,18 +15418,20 @@ Arguments:
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
-    /**List what a sync's target field may name, through the connection (those who manage the project)
+    /**List what a sync's target field or a service account's trust may name, through the connection (those who manage the project)
 
 Sends a `GET` request to `/v1/connections/{connection_id}/options/{field}`
 
 Arguments:
 - `connection_id`: Connection id
-- `field`: A scope field the provider lists in `options`
+- `field`: A scope field the provider lists in `options`. For GitHub also `repository_id` (each repository by its number) and `environment` (those of `repository`)
+- `repository`: `owner/name`. Needed for `environment`, and for nothing else.
 */
     pub async fn connection_options<'a>(
         &'a self,
         connection_id: &'a str,
         field: &'a str,
+        repository: Option<&'a str>,
     ) -> Result<ResponseValue<types::ChoiceList>, Error<types::Problem>> {
         let url = format!(
             "{}/v1/connections/{}/options/{}", self.baseurl, crate::management::path_segment(& connection_id
@@ -10243,6 +15451,7 @@ Arguments:
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
+            .query(&QueryParam::new("repository", &repository))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -10358,6 +15567,53 @@ Sends a `GET` request to `/v1/entitlements`
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    /**List the environments of every project the caller may open
+
+Sends a `GET` request to `/v1/environments`
+
+Arguments:
+- `cursor`: Opaque cursor: the `next` value of the previous page.
+*/
+    pub async fn list_all_environments<'a>(
+        &'a self,
+        cursor: Option<&'a str>,
+    ) -> Result<ResponseValue<types::PagedEnvironment>, Error<types::Problem>> {
+        let url = format!("{}/v1/environments", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .query(&QueryParam::new("cursor", &cursor))
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "list_all_environments",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     /**Release toggles, evaluated
 
 Sends a `GET` request to `/v1/flags`
@@ -10405,9 +15661,12 @@ Sends a `GET` request to `/v1/flags`
 
 Sends a `GET` request to `/v1/gateway-bindings`
 
+Arguments:
+- `cursor`: Opaque cursor: the `next` value of the previous page.
 */
     pub async fn list_gateway_bindings<'a>(
         &'a self,
+        cursor: Option<&'a str>,
     ) -> Result<ResponseValue<types::GatewayBindingList>, Error<types::Problem>> {
         let url = format!("{}/v1/gateway-bindings", self.baseurl,);
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
@@ -10424,6 +15683,7 @@ Sends a `GET` request to `/v1/gateway-bindings`
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
+            .query(&QueryParam::new("cursor", &cursor))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -10590,9 +15850,60 @@ Arguments:
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    /**Test a database's saved user
+
+The gateway signs in as an agent's query would and answers what the user may do. It reads none of your tables and changes nothing. Only for a binding of kind `pg`.
+
+Sends a `POST` request to `/v1/gateway-bindings/{binding_id}/test`
+
+Arguments:
+- `binding_id`: Binding id
+*/
+    pub async fn test_gateway_binding<'a>(
+        &'a self,
+        binding_id: &'a str,
+    ) -> Result<ResponseValue<types::DatabaseAccount>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/gateway-bindings/{}/test", self.baseurl, crate::management::path_segment(& binding_id
+            .to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "test_gateway_binding",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     /**Give users and agents keys, whole environments or whole projects, in one call
 
-Each user and agent gets each target. A whole environment or project includes secrets added later (for a project, environments too). All or nothing: if one grant is refused, nothing is given. Each grant is its own ledger event. An agent that already holds relay use of a key is left as it is (`unchanged`); a user's grant or an agent's environment or project grant given again is replaced.
+Each user and agent gets each target. A whole environment or project includes secrets added later (for a project, environments too). All or nothing: if one grant is refused, nothing is given. Each grant is its own ledger event. An agent that already holds relay use of a key is left as it is (`unchanged`); a user's grant or an agent's environment or project grant given again is replaced. What the caller may use only because it was given to them, they give an agent identity for as long as they have it: the grant stops working when their own access ends. It never replaces an environment or project grant that lasts (`unchanged`).
 
 Sends a `POST` request to `/v1/grants`
 
@@ -10709,6 +16020,94 @@ Sends a `GET` request to `/v1/integrations/aws-role`
             .build()?;
         let info = OperationInfo {
             operation_id: "get_integration_aws_role",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Store the token of a connection with no project, sealed in the browser to the workspace's seal key (owners and admins)
+
+Sends a `POST` request to `/v1/integrations/credentials`
+
+*/
+    pub async fn create_workspace_integration_credential<'a>(
+        &'a self,
+        body: &'a types::NewIntegrationCredential,
+    ) -> Result<ResponseValue<types::IntegrationCredential>, Error<types::Problem>> {
+        let url = format!("{}/v1/integrations/credentials", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "create_workspace_integration_credential",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            201u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**What a service account for a Google Cloud connection must be named, and whom it must trust
+
+Sends a `GET` request to `/v1/integrations/gcp-service-account`
+
+*/
+    pub async fn get_integration_gcp_service_account<'a>(
+        &'a self,
+    ) -> Result<ResponseValue<types::GcpServiceAccountSetup>, Error<types::Problem>> {
+        let url = format!("{}/v1/integrations/gcp-service-account", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "get_integration_gcp_service_account",
         };
         self.pre(&mut request, &info).await?;
         let result = self.exec(request, &info).await;
@@ -10856,6 +16255,51 @@ Sends a `GET` request to `/v1/integrations/oauth-apps`
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    /**Start signing in to another system with OAuth for a connection with no project (owners and admins)
+
+Sends a `POST` request to `/v1/integrations/oauth-flows`
+
+*/
+    pub async fn start_workspace_oauth_flow<'a>(
+        &'a self,
+        body: &'a types::NewOAuthFlow,
+    ) -> Result<ResponseValue<types::OAuthFlowStarted>, Error<types::Problem>> {
+        let url = format!("{}/v1/integrations/oauth-flows", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "start_workspace_oauth_flow",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            201u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     /**How a sign-in with OAuth went (the person who started it)
 
 Sends a `GET` request to `/v1/integrations/oauth-flows/{flow_id}`
@@ -10932,6 +16376,49 @@ Sends a `GET` request to `/v1/integrations/providers`
             .build()?;
         let info = OperationInfo {
             operation_id: "list_integration_providers",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**The workspace's seal key, for the sign-in of a connection with no project (owners and admins)
+
+Sends a `GET` request to `/v1/integrations/seal-key`
+
+*/
+    pub async fn get_workspace_seal_key<'a>(
+        &'a self,
+    ) -> Result<ResponseValue<types::SealKey>, Error<types::Problem>> {
+        let url = format!("{}/v1/integrations/seal-key", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "get_workspace_seal_key",
         };
         self.pre(&mut request, &info).await?;
         let result = self.exec(request, &info).await;
@@ -11793,6 +17280,225 @@ Arguments:
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    /**The Kubernetes clusters that pull a project's secrets (those who manage the project)
+
+Sends a `GET` request to `/v1/kubernetes-clusters`
+
+*/
+    pub async fn list_kubernetes_clusters<'a>(
+        &'a self,
+        project_id: &'a str,
+    ) -> Result<ResponseValue<types::KubernetesClusterList>, Error<types::Problem>> {
+        let url = format!("{}/v1/kubernetes-clusters", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .query(&QueryParam::new("project_id", &project_id))
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "list_kubernetes_clusters",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Add a Kubernetes cluster that pulls an environment's secrets (those who manage the project)
+
+Sends a `POST` request to `/v1/kubernetes-clusters`
+
+*/
+    pub async fn create_kubernetes_cluster<'a>(
+        &'a self,
+        body: &'a types::NewKubernetesCluster,
+    ) -> Result<ResponseValue<types::KubernetesCluster>, Error<types::Problem>> {
+        let url = format!("{}/v1/kubernetes-clusters", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "create_kubernetes_cluster",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            201u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**The secrets of a cluster's environment, sealed to its token (no sign-in; for the operator in the cluster)
+
+Sends a `POST` request to `/v1/kubernetes-clusters/pull`
+
+*/
+    pub async fn pull_kubernetes_secrets<'a>(
+        &'a self,
+        body: &'a types::PullSecrets,
+    ) -> Result<ResponseValue<types::PulledSecrets>, Error<types::Problem>> {
+        let url = format!("{}/v1/kubernetes-clusters/pull", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "pull_kubernetes_secrets",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Remove a Kubernetes cluster: its token stops working at once. What it already wrote stays in the cluster
+
+Sends a `DELETE` request to `/v1/kubernetes-clusters/{cluster_id}`
+
+Arguments:
+- `cluster_id`: Cluster id
+*/
+    pub async fn remove_kubernetes_cluster<'a>(
+        &'a self,
+        cluster_id: &'a str,
+    ) -> Result<ResponseValue<()>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/kubernetes-clusters/{}", self.baseurl, crate::management::path_segment(& cluster_id
+            .to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .delete(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "remove_kubernetes_cluster",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            204u16 => Ok(ResponseValue::empty(response)),
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Hear about changes as they happen
+
+Sends a `GET` request to `/v1/live/stream`
+
+*/
+    pub async fn open_live_stream<'a>(
+        &'a self,
+    ) -> Result<ResponseValue<ByteStream>, Error<types::Problem>> {
+        let url = format!("{}/v1/live/stream", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self.client.get(url).headers(header_map).build()?;
+        let info = OperationInfo {
+            operation_id: "open_live_stream",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => Ok(ResponseValue::stream(response)),
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     /**What an agent gets on every MCP server
 
 Sends a `GET` request to `/v1/mcp-access/agents/{agent_id}`
@@ -11937,16 +17643,19 @@ Sends a `GET` request to `/v1/mcp-catalog`
     }
     /**Remote servers from the MCP Registry
 
-The MCP Registry's remote servers the API mirrors once a day, by title. Empty when the mirror is off or has not run.
+The MCP Registry's remote servers, a page at a time, searched by name. When the registry cannot be reached, the servers the API mirrors once a day. Empty when the registry is turned off.
 
 Sends a `GET` request to `/v1/mcp-registry`
 
 Arguments:
+- `cursor`: `next_cursor` of the page before.
 - `limit`: At most 100; default 30.
-- `search`: Words to look for in the server's title, name or description.
+- `search`: Words to look for in the server's name. The registry takes at least 3 characters: a shorter search finds only
+what the API mirrored.
 */
     pub async fn list_mcp_registry<'a>(
         &'a self,
+        cursor: Option<&'a str>,
         limit: Option<i64>,
         search: Option<&'a str>,
     ) -> Result<ResponseValue<types::McpRegistryList>, Error<types::Problem>> {
@@ -11965,6 +17674,7 @@ Arguments:
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
+            .query(&QueryParam::new("cursor", &cursor))
             .query(&QueryParam::new("limit", &limit))
             .query(&QueryParam::new("search", &search))
             .headers(header_map)
@@ -12109,6 +17819,51 @@ Sends a `POST` request to `/v1/mcp-servers`
             .build()?;
         let info = OperationInfo {
             operation_id: "create_mcp_server",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            201u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Start signing in with OAuth to an MCP server being connected (owners and admins)
+
+Sends a `POST` request to `/v1/mcp-servers/oauth-flows`
+
+*/
+    pub async fn start_mcp_server_oauth_flow<'a>(
+        &'a self,
+        body: &'a types::NewMcpSignIn,
+    ) -> Result<ResponseValue<types::OAuthFlowStarted>, Error<types::Problem>> {
+        let url = format!("{}/v1/mcp-servers/oauth-flows", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "start_mcp_server_oauth_flow",
         };
         self.pre(&mut request, &info).await?;
         let result = self.exec(request, &info).await;
@@ -12362,6 +18117,266 @@ Arguments:
         let response = result?;
         match response.status().as_u16() {
             200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Your accounts at an MCP server, and which of your agents use them
+
+Sends a `GET` request to `/v1/mcp-servers/{server_id}/accounts`
+
+Arguments:
+- `server_id`: Server id
+*/
+    pub async fn list_mcp_accounts<'a>(
+        &'a self,
+        server_id: &'a str,
+    ) -> Result<ResponseValue<types::McpAccountList>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/mcp-servers/{}/accounts", self.baseurl, crate::management::path_segment(& server_id
+            .to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "list_mcp_accounts",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Start signing in to an MCP server with an account of yours
+
+Sends a `POST` request to `/v1/mcp-servers/{server_id}/accounts/oauth-flows`
+
+Arguments:
+- `server_id`: Server id
+- `body`
+*/
+    pub async fn start_mcp_account_oauth_flow<'a>(
+        &'a self,
+        server_id: &'a str,
+        body: &'a types::NewMcpAccountSignIn,
+    ) -> Result<ResponseValue<types::OAuthFlowStarted>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/mcp-servers/{}/accounts/oauth-flows", self.baseurl, crate::management::path_segment(&
+            server_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "start_mcp_account_oauth_flow",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            201u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Disconnect an account of yours from an MCP server
+
+Sends a `DELETE` request to `/v1/mcp-servers/{server_id}/accounts/{account_id}`
+
+Arguments:
+- `server_id`: Server id
+- `account_id`: Account id
+*/
+    pub async fn delete_mcp_account<'a>(
+        &'a self,
+        server_id: &'a str,
+        account_id: &'a str,
+    ) -> Result<ResponseValue<()>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/mcp-servers/{}/accounts/{}", self.baseurl, crate::management::path_segment(& server_id
+            .to_string())?, crate::management::path_segment(& account_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .delete(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "delete_mcp_account",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            204u16 => Ok(ResponseValue::empty(response)),
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Rename an account of yours at an MCP server, or make it your default
+
+Sends a `PATCH` request to `/v1/mcp-servers/{server_id}/accounts/{account_id}`
+
+Arguments:
+- `server_id`: Server id
+- `account_id`: Account id
+- `body`
+*/
+    pub async fn update_mcp_account<'a>(
+        &'a self,
+        server_id: &'a str,
+        account_id: &'a str,
+        body: &'a types::McpAccountPatch,
+    ) -> Result<ResponseValue<types::McpAccount>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/mcp-servers/{}/accounts/{}", self.baseurl, crate::management::path_segment(& server_id
+            .to_string())?, crate::management::path_segment(& account_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .patch(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "update_mcp_account",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Pick which of your accounts one of your agents uses at an MCP server
+
+Sends a `PUT` request to `/v1/mcp-servers/{server_id}/agents/{agent_id}/account`
+
+Arguments:
+- `server_id`: Server id
+- `agent_id`: An agent the caller connected
+- `body`
+*/
+    pub async fn set_mcp_agent_account<'a>(
+        &'a self,
+        server_id: &'a str,
+        agent_id: &'a str,
+        body: &'a types::McpAccountChoice,
+    ) -> Result<ResponseValue<()>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/mcp-servers/{}/agents/{}/account", self.baseurl, crate::management::path_segment(&
+            server_id.to_string())?, crate::management::path_segment(& agent_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .put(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "set_mcp_agent_account",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            204u16 => Ok(ResponseValue::empty(response)),
             400u16..=499u16 => {
                 Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
             }
@@ -13351,6 +19366,190 @@ Arguments:
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    /**Get a token for an agent on the user's computer, from the user's own sign-in
+
+For the Locksmith app. The first call for an agent on a computer makes the agent: it belongs to the user and can use what the user may use. Later calls answer a token for the same agent. There is no refresh token: the app asks again with the user's sign-in.
+
+Sends a `POST` request to `/v1/me/agent-tokens`
+
+*/
+    pub async fn create_my_agent_token<'a>(
+        &'a self,
+        body: &'a types::NewMyAgentToken,
+    ) -> Result<ResponseValue<types::MyAgentToken>, Error<types::Problem>> {
+        let url = format!("{}/v1/me/agent-tokens", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "create_my_agent_token",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Start setting up an authenticator app
+
+Answers a new setup key, shown once. Nothing changes until `POST /v1/me/authenticator/confirm` gets the app's first code, within 30 minutes. Needs a code entered in the last 10 minutes (`403` step-up-required). `409` when one is set up already; `503` when this Locksmith has no agent signing key.
+
+Sends a `POST` request to `/v1/me/authenticator`
+
+*/
+    pub async fn start_my_authenticator<'a>(
+        &'a self,
+    ) -> Result<ResponseValue<types::AuthenticatorSetup>, Error<types::Problem>> {
+        let url = format!("{}/v1/me/authenticator", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "start_my_authenticator",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            201u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Remove the authenticator app
+
+Its codes and the recovery codes stop working, and codes come by email again. When this Locksmith cannot send email, asking for a code at every sign-in is turned off too. Needs a code entered in the last 10 minutes (`403` step-up-required). `404` when none is set up.
+
+Sends a `DELETE` request to `/v1/me/authenticator`
+
+*/
+    pub async fn delete_my_authenticator<'a>(
+        &'a self,
+    ) -> Result<ResponseValue<types::SignInCode>, Error<types::Problem>> {
+        let url = format!("{}/v1/me/authenticator", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .delete(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "delete_my_authenticator",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Turn on an authenticator app with its first code
+
+From then on codes come from the app, every sign-in asks for one, and none is sent by email. Answers 10 recovery codes, shown once; each works once when the app is not at hand. `400` for a wrong code, and the fifth one closes the setup; `409` when the setup is closed, over 30 minutes old, or was started in another sign-in.
+
+Sends a `POST` request to `/v1/me/authenticator/confirm`
+
+*/
+    pub async fn confirm_my_authenticator<'a>(
+        &'a self,
+        body: &'a types::FirstCode,
+    ) -> Result<ResponseValue<types::RecoveryCodes>, Error<types::Problem>> {
+        let url = format!("{}/v1/me/authenticator/confirm", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "confirm_my_authenticator",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     /**Set the signed-in user's picture
 
 Sends a `PUT` request to `/v1/me/avatar`
@@ -13430,6 +19629,326 @@ Sends a `DELETE` request to `/v1/me/avatar`
         let response = result?;
         match response.status().as_u16() {
             200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**List the deleted orgs you can restore
+
+Sends a `GET` request to `/v1/me/deleted-orgs`
+
+*/
+    pub async fn list_deleted_orgs<'a>(
+        &'a self,
+    ) -> Result<ResponseValue<types::DeletedOrgList>, Error<types::Problem>> {
+        let url = format!("{}/v1/me/deleted-orgs", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "list_deleted_orgs",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**What deleting your account does, or when it is erased
+
+Open to a user whose account waits to be deleted, whom every other route refuses (`403` account-deletion-pending).
+
+Sends a `GET` request to `/v1/me/deletion`
+
+*/
+    pub async fn get_my_deletion<'a>(
+        &'a self,
+    ) -> Result<ResponseValue<types::AccountDeletion>, Error<types::Problem>> {
+        let url = format!("{}/v1/me/deletion", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "get_my_deletion",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Delete your account
+
+Access ends at once, on every device; the account is erased 30 days later unless the user signs in and undoes it. They leave each workspace that has other members; one that has none is deleted with the account. `409` while they are the last owner of a workspace with other members, or while a workspace that would go with the account cannot be deleted. `403` for an account a company manages, and for a token that is not the console's. Needs a code entered in the last 10 minutes (`403` step-up-required).
+
+Sends a `POST` request to `/v1/me/deletion`
+
+*/
+    pub async fn delete_my_account<'a>(
+        &'a self,
+        body: &'a types::DeleteAccount,
+    ) -> Result<ResponseValue<types::DeletionScheduled>, Error<types::Problem>> {
+        let url = format!("{}/v1/me/deletion", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "delete_my_account",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Undo the deletion of your account
+
+Brings back the account and the workspaces that were deleted with it. A workspace the user left stays left: someone there invites them again. `409` when the account is not being deleted, or its 30 days have passed.
+
+Sends a `DELETE` request to `/v1/me/deletion`
+
+*/
+    pub async fn keep_my_account<'a>(
+        &'a self,
+    ) -> Result<ResponseValue<()>, Error<types::Problem>> {
+        let url = format!("{}/v1/me/deletion", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .delete(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "keep_my_account",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            204u16 => Ok(ResponseValue::empty(response)),
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**List the devices you signed in from
+
+The browsers the signed-in user opened the console with: those signed in now, and those seen in the last 90 days. Only the user sees them. `404` when this Locksmith does not sign the console in with cookies.
+
+Sends a `GET` request to `/v1/me/devices`
+
+*/
+    pub async fn list_my_devices<'a>(
+        &'a self,
+    ) -> Result<ResponseValue<types::DeviceList>, Error<types::Problem>> {
+        let url = format!("{}/v1/me/devices", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "list_my_devices",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Sign out all your other devices
+
+Every console session of yours but this one ends at once, whichever way you signed in. The devices stay on the list, and each must enter the password to sign in again. Needs a code entered in the last 10 minutes (`403` step-up-required). `503` when the sessions could not be ended; ask again.
+
+Sends a `POST` request to `/v1/me/devices/sign-out-others`
+
+*/
+    pub async fn sign_out_my_other_devices<'a>(
+        &'a self,
+    ) -> Result<ResponseValue<()>, Error<types::Problem>> {
+        let url = format!("{}/v1/me/devices/sign-out-others", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "sign_out_my_other_devices",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            204u16 => Ok(ResponseValue::empty(response)),
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Sign out one of your devices
+
+Its sessions end at once and it leaves the list; if it signs in again it must enter the password, counts as new, and you are emailed. Needs a code entered in the last 10 minutes (`403` step-up-required). `400` for the device you are using: sign out there instead. `503` when the sessions could not be ended; ask again.
+
+Sends a `DELETE` request to `/v1/me/devices/{device_id}`
+
+Arguments:
+- `device_id`: Public id of the device
+*/
+    pub async fn delete_my_device<'a>(
+        &'a self,
+        device_id: &'a str,
+    ) -> Result<ResponseValue<()>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/me/devices/{}", self.baseurl, crate::management::path_segment(& device_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .delete(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "delete_my_device",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            204u16 => Ok(ResponseValue::empty(response)),
             400u16..=499u16 => {
                 Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
             }
@@ -13572,7 +20091,7 @@ Sends a `GET` request to `/v1/me/sign-in-code`
     }
     /**Email a code to finish signing in
 
-Sends a new code unless this sign-in is proven already. A new code makes the one before it stop working. One code every 30 seconds per sign-in and 5 an hour per user at most (`429`); `503` when this Locksmith cannot send email.
+Sends a new code unless this sign-in is proven already. A new code makes the one before it stop working. One code every 30 seconds per sign-in and 5 an hour per user at most (`429`); `409` when the codes come from an authenticator app; `503` when this Locksmith cannot send email.
 
 Sends a `POST` request to `/v1/me/sign-in-code`
 
@@ -13664,7 +20183,7 @@ Sends a `PUT` request to `/v1/me/sign-in-code/setting`
     }
     /**Email a code to confirm a sensitive change
 
-Like `POST /v1/me/sign-in-code`, but sends a code even when this sign-in is proven: a change that answers `403` step-up-required (restoring a project to an earlier moment, say) wants a code entered in the last 10 minutes. Enter it with `POST /v1/me/sign-in-code/verify`, then try the change again. `proven` in the answer is false until then. The same limits apply (`429`, `503`).
+Like `POST /v1/me/sign-in-code`, but sends a code even when this sign-in is proven: a change that answers `403` step-up-required (restoring a project to an earlier moment, say) wants a code entered in the last 10 minutes. Enter it with `POST /v1/me/sign-in-code/verify`, then try the change again. `proven` in the answer is false until then. The same limits apply (`429`, `503`), and `409` when the codes come from an authenticator app: enter its code instead.
 
 Sends a `POST` request to `/v1/me/sign-in-code/step-up`
 
@@ -13707,9 +20226,9 @@ Sends a `POST` request to `/v1/me/sign-in-code/step-up`
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
-    /**Enter the code sent by email
+    /**Enter the code
 
-`400` for a wrong code, with the tries left; after 5 wrong tries, or once it expires, the code stops working and a new one must be sent.
+`400` for a wrong code, with the tries left; after 5 wrong tries, or once it expires, the code stops working and a new one must be sent. With an authenticator app the code is the app's, or a recovery code, which works once; 5 wrong tries stop every try for 15 minutes (`429`).
 
 Sends a `POST` request to `/v1/me/sign-in-code/verify`
 
@@ -14520,9 +21039,9 @@ Sends a `POST` request to `/v1/oauth/register`
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
-    /**Exchange a code, a refresh token or a workload authorization grant for an agent token
+    /**Exchange a code, a refresh token, client credentials or a workload authorization grant for an agent token
 
-A workload authorization grant (`grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer`, `assertion`, `resource`) is answered with `access_token`, `token_type`, `expires_in` and no refresh token.
+Client credentials (`grant_type=client_credentials`) are an agent's id and its enrollment secret, in HTTP Basic or in the body: for an agent that runs without a user, through any standard OAuth client. The answer has `access_token`, `token_type` and `expires_in`, and no refresh token: the client asks again. A workload authorization grant (`grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer`, `assertion`, `resource`) is answered the same way: `access_token`, `token_type`, `expires_in` and no refresh token.
 
 Sends a `POST` request to `/v1/oauth/token`
 
@@ -14689,6 +21208,96 @@ Sends a `GET` request to `/v1/orgs/current`
             .build()?;
         let info = OperationInfo {
             operation_id: "get_current_org",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Whether the workspace keeps agent hooks on
+
+Sends a `GET` request to `/v1/orgs/current/agent-hooks`
+
+*/
+    pub async fn get_agent_hooks<'a>(
+        &'a self,
+    ) -> Result<ResponseValue<types::AgentHooks>, Error<types::Problem>> {
+        let url = format!("{}/v1/orgs/current/agent-hooks", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "get_agent_hooks",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Keep agent hooks on for every member, or leave it to each of them
+
+While `required` is set, the desktop app of every member adds Locksmith's hook and MCP server to the settings of the agents on their computer, and they cannot turn it off. Unset, each member's own choice counts again.
+
+Sends a `PUT` request to `/v1/orgs/current/agent-hooks`
+
+*/
+    pub async fn set_agent_hooks<'a>(
+        &'a self,
+        body: &'a types::AgentHooks,
+    ) -> Result<ResponseValue<types::AgentHooks>, Error<types::Problem>> {
+        let url = format!("{}/v1/orgs/current/agent-hooks", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .put(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "set_agent_hooks",
         };
         self.pre(&mut request, &info).await?;
         let result = self.exec(request, &info).await;
@@ -15311,6 +21920,8 @@ Arguments:
     }
     /**Invite a person to the bound org
 
+Inviting an admin or owner asks for an email code entered in this sign-in in the last 10 minutes, as making a member one does (`403` step-up-required).
+
 Sends a `POST` request to `/v1/orgs/current/invites`
 
 */
@@ -15554,6 +22165,8 @@ Arguments:
         }
     }
     /**Change a member's role
+
+Making someone an admin or owner asks for an email code entered in this sign-in in the last 10 minutes (`403` step-up-required: send one with `POST /v1/me/sign-in-code/step-up`, verify it and try again). An install that cannot send email does not ask.
 
 Sends a `PATCH` request to `/v1/orgs/current/members/{user_id}`
 
@@ -15808,6 +22421,49 @@ Arguments:
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    /**What the caller may do in the bound workspace
+
+Sends a `GET` request to `/v1/orgs/current/permissions`
+
+*/
+    pub async fn get_my_permissions<'a>(
+        &'a self,
+    ) -> Result<ResponseValue<types::CallerPermissions>, Error<types::Problem>> {
+        let url = format!("{}/v1/orgs/current/permissions", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "get_my_permissions",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     /**The caller's project roles
 
 Sends a `GET` request to `/v1/orgs/current/project-roles`
@@ -15991,11 +22647,7 @@ Arguments:
     }
     /**Delete the bound org
 
-It is a soft delete: the org is marked `deleted_at` and from then on no request can act in it
-([`crate::db::Database::with_org`] refuses to bind it), so it is on nobody's list and cannot
-be selected. Its rows and its ledger stay until the retention purge that regulations require.
-Open invites and MCP clients are revoked, because they are accepted or used without binding
-the org first.
+Owners only. It stops at once and is erased 30 days later; until then any owner can restore it (`POST /v1/orgs/{org_id}/restore`). `403` for a token that is not the console's. Needs a code entered in the last 10 minutes (`403` step-up-required).
 
 Sends a `DELETE` request to `/v1/orgs/{org_id}`
 
@@ -16085,6 +22737,56 @@ Arguments:
         let response = result?;
         match response.status().as_u16() {
             200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Restore an org you deleted
+
+For its owners, until it is erased. Its secrets, members and agents come back as they were; invites and apps that were revoked with it stay revoked. `404` when it is not deleted or not yours. Needs a code entered in the last 10 minutes (`403` step-up-required).
+
+Sends a `POST` request to `/v1/orgs/{org_id}/restore`
+
+Arguments:
+- `org_id`: Org public id. It must be the org the request is bound to.
+*/
+    pub async fn restore_org<'a>(
+        &'a self,
+        org_id: &'a str,
+    ) -> Result<ResponseValue<()>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/orgs/{}/restore", self.baseurl, crate::management::path_segment(& org_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "restore_org",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            204u16 => Ok(ResponseValue::empty(response)),
             400u16..=499u16 => {
                 Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
             }
@@ -16906,10 +23608,13 @@ Sends a `DELETE` request to `/v1/projects/{project_id}`
 
 Arguments:
 - `project_id`: Project id
+- `delete_secrets`: `true` deletes the secrets in it too, with their versions and every access to them. Without it, one that still
+holds a secret is a `409` and nothing changes.
 */
     pub async fn delete_project<'a>(
         &'a self,
         project_id: &'a str,
+        delete_secrets: Option<bool>,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
             "{}/v1/projects/{}", self.baseurl, crate::management::path_segment(& project_id.to_string())?,
@@ -16928,6 +23633,7 @@ Arguments:
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
+            .query(&QueryParam::new("delete_secrets", &delete_secrets))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -17035,6 +23741,57 @@ Arguments:
             .build()?;
         let info = OperationInfo {
             operation_id: "set_project_avatar",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Which differences between a project's environments are on purpose
+
+For whoever has a role on the project. Which secrets each environment has is in the list of secrets.
+
+Sends a `GET` request to `/v1/projects/{project_id}/comparison`
+
+Arguments:
+- `project_id`: Project id
+*/
+    pub async fn get_environment_comparison<'a>(
+        &'a self,
+        project_id: &'a str,
+    ) -> Result<ResponseValue<types::Comparison>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/projects/{}/comparison", self.baseurl, crate::management::path_segment(& project_id
+            .to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "get_environment_comparison",
         };
         self.pre(&mut request, &info).await?;
         let result = self.exec(request, &info).await;
@@ -17265,11 +24022,14 @@ Sends a `DELETE` request to `/v1/projects/{project_id}/environments/{environment
 Arguments:
 - `project_id`: Project id
 - `environment_id`: Environment id
+- `delete_secrets`: `true` deletes the secrets in it too, with their versions and every access to them. Without it, one that still
+holds a secret is a `409` and nothing changes.
 */
     pub async fn delete_environment<'a>(
         &'a self,
         project_id: &'a str,
         environment_id: &'a str,
+        delete_secrets: Option<bool>,
     ) -> Result<ResponseValue<()>, Error<types::Problem>> {
         let url = format!(
             "{}/v1/projects/{}/environments/{}", self.baseurl, crate::management::path_segment(& project_id
@@ -17289,6 +24049,7 @@ Arguments:
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
             )
+            .query(&QueryParam::new("delete_secrets", &delete_secrets))
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
@@ -17363,25 +24124,26 @@ Arguments:
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
-    /**Store a connection's token, sealed in the browser (those who manage the project)
+    /**Say which differences of an environment are on purpose
 
-Sends a `POST` request to `/v1/projects/{project_id}/environments/{environment_id}/integration-credentials`
+Names are for whoever may add a secret to the environment; `compared` is for the project's admins.
+
+Sends a `PATCH` request to `/v1/projects/{project_id}/environments/{environment_id}/comparison`
 
 Arguments:
 - `project_id`: Project id
-- `environment_id`: The environment whose seal key sealed it
+- `environment_id`: Environment id
 - `body`
 */
-    pub async fn create_integration_credential<'a>(
+    pub async fn update_environment_comparison<'a>(
         &'a self,
         project_id: &'a str,
         environment_id: &'a str,
-        body: &'a types::NewIntegrationCredential,
-    ) -> Result<ResponseValue<types::IntegrationCredential>, Error<types::Problem>> {
+        body: &'a types::ComparisonPatch,
+    ) -> Result<ResponseValue<types::EnvironmentComparison>, Error<types::Problem>> {
         let url = format!(
-            "{}/v1/projects/{}/environments/{}/integration-credentials", self.baseurl,
-            crate::management::path_segment(& project_id.to_string())?, crate::management::path_segment(& environment_id
-            .to_string())?,
+            "{}/v1/projects/{}/environments/{}/comparison", self.baseurl, crate::management::path_segment(&
+            project_id.to_string())?, crate::management::path_segment(& environment_id.to_string())?,
         );
         let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
         header_map
@@ -17392,7 +24154,7 @@ Arguments:
         #[allow(unused_mut)]
         let mut request = self
             .client
-            .post(url)
+            .patch(url)
             .header(
                 ::reqwest::header::ACCEPT,
                 ::reqwest::header::HeaderValue::from_static("application/json"),
@@ -17401,14 +24163,14 @@ Arguments:
             .headers(header_map)
             .build()?;
         let info = OperationInfo {
-            operation_id: "create_integration_credential",
+            operation_id: "update_environment_comparison",
         };
         self.pre(&mut request, &info).await?;
         let result = self.exec(request, &info).await;
         self.post(&result, &info).await?;
         let response = result?;
         match response.status().as_u16() {
-            201u16 => ResponseValue::from_response(response).await,
+            200u16 => ResponseValue::from_response(response).await,
             400u16..=499u16 => {
                 Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
             }
@@ -17799,6 +24561,228 @@ Arguments:
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    /**What the AWS role behind a cloud role must trust, and the template that makes it
+
+Sends a `GET` request to `/v1/projects/{project_id}/environments/{environment_id}/secrets/{secret_id}/aws-role`
+
+Arguments:
+- `project_id`: Project id
+- `environment_id`: Environment id
+- `secret_id`: Secret id
+*/
+    pub async fn get_secret_aws_role<'a>(
+        &'a self,
+        project_id: &'a str,
+        environment_id: &'a str,
+        secret_id: &'a str,
+    ) -> Result<ResponseValue<types::AwsRoleSetup>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/projects/{}/environments/{}/secrets/{}/aws-role", self.baseurl,
+            crate::management::path_segment(& project_id.to_string())?, crate::management::path_segment(& environment_id
+            .to_string())?, crate::management::path_segment(& secret_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "get_secret_aws_role",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Test the AWS role behind a cloud role: the gateway assumes it once and saves nothing
+
+Sends a `POST` request to `/v1/projects/{project_id}/environments/{environment_id}/secrets/{secret_id}/aws-role/test`
+
+Arguments:
+- `project_id`: Project id
+- `environment_id`: Environment id
+- `secret_id`: Secret id
+- `body`
+*/
+    pub async fn test_secret_aws_role<'a>(
+        &'a self,
+        project_id: &'a str,
+        environment_id: &'a str,
+        secret_id: &'a str,
+        body: &'a types::AwsRoleTest,
+    ) -> Result<ResponseValue<types::AwsRoleTested>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/projects/{}/environments/{}/secrets/{}/aws-role/test", self.baseurl,
+            crate::management::path_segment(& project_id.to_string())?, crate::management::path_segment(& environment_id
+            .to_string())?, crate::management::path_segment(& secret_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "test_secret_aws_role",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**What a Google Cloud project must trust to let agents in with a cloud role
+
+Sends a `GET` request to `/v1/projects/{project_id}/environments/{environment_id}/secrets/{secret_id}/gcp-access`
+
+Arguments:
+- `project_id`: Project id
+- `environment_id`: Environment id
+- `secret_id`: Secret id
+*/
+    pub async fn get_secret_gcp_access<'a>(
+        &'a self,
+        project_id: &'a str,
+        environment_id: &'a str,
+        secret_id: &'a str,
+    ) -> Result<ResponseValue<types::GcpAccessSetup>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/projects/{}/environments/{}/secrets/{}/gcp-access", self.baseurl,
+            crate::management::path_segment(& project_id.to_string())?, crate::management::path_segment(& environment_id
+            .to_string())?, crate::management::path_segment(& secret_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "get_secret_gcp_access",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Test the Google Cloud access behind a cloud role: the gateway signs in once and saves nothing
+
+Sends a `POST` request to `/v1/projects/{project_id}/environments/{environment_id}/secrets/{secret_id}/gcp-access/test`
+
+Arguments:
+- `project_id`: Project id
+- `environment_id`: Environment id
+- `secret_id`: Secret id
+- `body`
+*/
+    pub async fn test_secret_gcp_access<'a>(
+        &'a self,
+        project_id: &'a str,
+        environment_id: &'a str,
+        secret_id: &'a str,
+        body: &'a types::GcpAccessTest,
+    ) -> Result<ResponseValue<types::GcpAccessTested>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/projects/{}/environments/{}/secrets/{}/gcp-access/test", self.baseurl,
+            crate::management::path_segment(& project_id.to_string())?, crate::management::path_segment(& environment_id
+            .to_string())?, crate::management::path_segment(& secret_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "test_secret_gcp_access",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     /**Restrict a secret, or open it to the project again (workspace owners and admins, project admins)
 
 A restricted secret is reached only by those who manage the project and those granted it; the project still sees its name.
@@ -17905,6 +24889,7 @@ Arguments:
         self.post(&result, &info).await?;
         let response = result?;
         match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
             201u16 => ResponseValue::from_response(response).await,
             400u16..=499u16 => {
                 Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
@@ -18130,6 +25115,164 @@ Arguments:
         let response = result?;
         match response.status().as_u16() {
             201u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**What became of a write the client named (never the value)
+
+Sends a `GET` request to `/v1/projects/{project_id}/environments/{environment_id}/secrets/{secret_id}/writes/{client_ref}`
+
+Arguments:
+- `project_id`: Project id
+- `environment_id`: Environment id
+- `secret_id`: Secret id
+- `client_ref`: The `client_ref` the write was sent with
+*/
+    pub async fn get_secret_write<'a>(
+        &'a self,
+        project_id: &'a str,
+        environment_id: &'a str,
+        secret_id: &'a str,
+        client_ref: &'a str,
+    ) -> Result<ResponseValue<types::SecretWrite>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/projects/{}/environments/{}/secrets/{}/writes/{}", self.baseurl,
+            crate::management::path_segment(& project_id.to_string())?, crate::management::path_segment(& environment_id
+            .to_string())?, crate::management::path_segment(& secret_id.to_string())?, crate::management::path_segment(& client_ref
+            .to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "get_secret_write",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Store the token of a project's connection, sealed in the browser to the workspace's seal key (those who manage the project)
+
+Sends a `POST` request to `/v1/projects/{project_id}/integration-credentials`
+
+Arguments:
+- `project_id`: Project id
+- `body`
+*/
+    pub async fn create_integration_credential<'a>(
+        &'a self,
+        project_id: &'a str,
+        body: &'a types::NewIntegrationCredential,
+    ) -> Result<ResponseValue<types::IntegrationCredential>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/projects/{}/integration-credentials", self.baseurl, crate::management::path_segment(&
+            project_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "create_integration_credential",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            201u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**The workspace's seal key, for the sign-in of a project's connection (those who manage the project)
+
+Sends a `GET` request to `/v1/projects/{project_id}/integration-seal-key`
+
+Arguments:
+- `project_id`: Project id
+*/
+    pub async fn get_project_integration_seal_key<'a>(
+        &'a self,
+        project_id: &'a str,
+    ) -> Result<ResponseValue<types::SealKey>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/projects/{}/integration-seal-key", self.baseurl, crate::management::path_segment(&
+            project_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "get_project_integration_seal_key",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
             400u16..=499u16 => {
                 Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
             }
@@ -18445,6 +25588,1552 @@ Arguments:
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    /**The keys scans found, newest first
+
+Where each is, never the key itself: Locksmith does not have it.
+
+Sends a `GET` request to `/v1/scan/findings`
+
+Arguments:
+- `confidence`: Only findings the scan was this sure of.
+- `cursor`: Opaque cursor: the `next` value of the previous page.
+- `limit`: Page size, 1 to 100 (default 50).
+- `search`: Only findings whose file or rule has this text in it, whatever the case.
+- `source_id`: Only findings of this source.
+- `state`: Only findings in this state.
+*/
+    pub async fn list_scan_findings<'a>(
+        &'a self,
+        confidence: Option<types::ListScanFindingsConfidence>,
+        cursor: Option<&'a str>,
+        limit: Option<i32>,
+        search: Option<&'a types::ListScanFindingsSearch>,
+        source_id: Option<&'a str>,
+        state: Option<types::ListScanFindingsState>,
+    ) -> Result<ResponseValue<types::PagedScanFinding>, Error<types::Problem>> {
+        let url = format!("{}/v1/scan/findings", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .query(&QueryParam::new("confidence", &confidence))
+            .query(&QueryParam::new("cursor", &cursor))
+            .query(&QueryParam::new("limit", &limit))
+            .query(&QueryParam::new("search", &search))
+            .query(&QueryParam::new("source_id", &source_id))
+            .query(&QueryParam::new("state", &state))
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "list_scan_findings",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**One finding
+
+Sends a `GET` request to `/v1/scan/findings/{finding_id}`
+
+Arguments:
+- `finding_id`: Finding id
+*/
+    pub async fn get_scan_finding<'a>(
+        &'a self,
+        finding_id: &'a str,
+    ) -> Result<ResponseValue<types::ScanFinding>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/scan/findings/{}", self.baseurl, crate::management::path_segment(& finding_id
+            .to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "get_scan_finding",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Close a finding, or open it again
+
+Sends a `PATCH` request to `/v1/scan/findings/{finding_id}`
+
+Arguments:
+- `finding_id`: Finding id
+- `body`
+*/
+    pub async fn decide_scan_finding<'a>(
+        &'a self,
+        finding_id: &'a str,
+        body: &'a types::FindingDecision,
+    ) -> Result<ResponseValue<types::ScanFinding>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/scan/findings/{}", self.baseurl, crate::management::path_segment(& finding_id
+            .to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .patch(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "decide_scan_finding",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Start a scan in CI: what to scan with
+
+Called by `smith scan --report` in the repository's own workflow, with the OIDC token GitHub Actions signs for the job.
+
+Sends a `POST` request to `/v1/scan/jobs`
+
+*/
+    pub async fn create_scan_job<'a>(
+        &'a self,
+        body: &'a types::ScanJobRequest,
+    ) -> Result<ResponseValue<types::ScanJob>, Error<types::Problem>> {
+        let url = format!("{}/v1/scan/jobs", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "create_scan_job",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Report what a scan in CI found
+
+Called by `smith scan --report`. It says where each key is and sends a fingerprint in place of the key. Safe to repeat.
+
+Sends a `POST` request to `/v1/scan/reports`
+
+*/
+    pub async fn create_scan_report<'a>(
+        &'a self,
+        body: &'a types::ScanReport,
+    ) -> Result<ResponseValue<types::ScanReported>, Error<types::Problem>> {
+        let url = format!("{}/v1/scan/reports", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "create_scan_report",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**What scans leave out
+
+Sends a `GET` request to `/v1/scan/settings`
+
+*/
+    pub async fn get_scan_settings<'a>(
+        &'a self,
+    ) -> Result<ResponseValue<types::ScanSettings>, Error<types::Problem>> {
+        let url = format!("{}/v1/scan/settings", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "get_scan_settings",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Choose what scans leave out
+
+Every repository's next scan uses it. A finding already reported stays.
+
+Sends a `PUT` request to `/v1/scan/settings`
+
+*/
+    pub async fn set_scan_settings<'a>(
+        &'a self,
+        body: &'a types::ScanSettings,
+    ) -> Result<ResponseValue<types::ScanSettings>, Error<types::Problem>> {
+        let url = format!("{}/v1/scan/settings", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .put(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "set_scan_settings",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**The repositories that are scanned for secrets
+
+Sends a `GET` request to `/v1/scan/sources`
+
+*/
+    pub async fn list_scan_sources<'a>(
+        &'a self,
+    ) -> Result<ResponseValue<types::ScanSourceList>, Error<types::Problem>> {
+        let url = format!("{}/v1/scan/sources", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "list_scan_sources",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Add a GitHub repository to scan
+
+Nothing is read from the repository: its own workflow scans it, with the handle this answers.
+
+Sends a `POST` request to `/v1/scan/sources`
+
+*/
+    pub async fn create_scan_source<'a>(
+        &'a self,
+        body: &'a types::NewScanSource,
+    ) -> Result<ResponseValue<types::ScanSource>, Error<types::Problem>> {
+        let url = format!("{}/v1/scan/sources", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "create_scan_source",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            201u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Stop scanning a repository
+
+Its findings go with it, and its job's reports are refused.
+
+Sends a `DELETE` request to `/v1/scan/sources/{source_id}`
+
+Arguments:
+- `source_id`: Source id
+*/
+    pub async fn delete_scan_source<'a>(
+        &'a self,
+        source_id: &'a str,
+    ) -> Result<ResponseValue<()>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/scan/sources/{}", self.baseurl, crate::management::path_segment(& source_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .delete(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "delete_scan_source",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            204u16 => Ok(ResponseValue::empty(response)),
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**List the secrets of every environment the caller may open
+
+Names and metadata, never values.
+
+Sends a `GET` request to `/v1/secrets`
+
+Arguments:
+- `cursor`: Opaque cursor: the `next` value of the previous page.
+*/
+    pub async fn list_all_secrets<'a>(
+        &'a self,
+        cursor: Option<&'a str>,
+    ) -> Result<ResponseValue<types::PagedSecret>, Error<types::Problem>> {
+        let url = format!("{}/v1/secrets", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .query(&QueryParam::new("cursor", &cursor))
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "list_all_secrets",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**The values a service account may read, sealed to its job's key
+
+Takes a service account token from `POST /v1/service-account-tokens`: one for the first use of the identity token, or for an API key, made with the same `public_key`. All or nothing. Each value is as it is stored, with its data key sealed to that key, so only the job can open it. Every secret read is in the audit log.
+
+Sends a `POST` request to `/v1/service-account-reads`
+
+*/
+    pub async fn read_service_account_secrets<'a>(
+        &'a self,
+        body: &'a types::ServiceAccountRead,
+    ) -> Result<ResponseValue<types::ServiceAccountSecrets>, Error<types::Problem>> {
+        let url = format!("{}/v1/service-account-reads", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "read_service_account_secrets",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Sign in as a service account with a CI platform's identity token
+
+Verifies the identity token against the trust's issuer and this server's own address, checks the claims the trust pins, and returns a 15-minute token. An unknown trust, a token that is invalid or does not match, a paused account and an unreachable issuer are all the same `401`.
+
+Sends a `POST` request to `/v1/service-account-tokens`
+
+*/
+    pub async fn create_service_account_token<'a>(
+        &'a self,
+        body: &'a types::ServiceAccountTokenRequest,
+    ) -> Result<ResponseValue<types::ServiceAccountToken>, Error<types::Problem>> {
+        let url = format!("{}/v1/service-account-tokens", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "create_service_account_token",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Sign in as a service account with its API key, to read secrets
+
+For a server whose platform gives it no identity token. Returns a 15-minute token for `POST /v1/service-account-reads` and nothing else: on the other routes send the key itself. It reads production environments only if the key was made for that. An unknown, ended or revoked key, a user's key, an address the key may not be used from and a paused account are all the same `401`.
+
+Sends a `POST` request to `/v1/service-account-tokens/api-key`
+
+*/
+    pub async fn create_service_account_token_from_key<'a>(
+        &'a self,
+        body: &'a types::ServiceAccountKeyTokenRequest,
+    ) -> Result<ResponseValue<types::ServiceAccountToken>, Error<types::Problem>> {
+        let url = format!("{}/v1/service-account-tokens/api-key", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "create_service_account_token_from_key",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**List service accounts
+
+Sends a `GET` request to `/v1/service-accounts`
+
+Arguments:
+- `cursor`: Opaque cursor: the `next` value of the previous page.
+- `limit`: Page size, 1 to 100 (default 50).
+*/
+    pub async fn list_service_accounts<'a>(
+        &'a self,
+        cursor: Option<&'a str>,
+        limit: Option<i32>,
+    ) -> Result<ResponseValue<types::PagedServiceAccount>, Error<types::Problem>> {
+        let url = format!("{}/v1/service-accounts", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .query(&QueryParam::new("cursor", &cursor))
+            .query(&QueryParam::new("limit", &limit))
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "list_service_accounts",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Create a service account
+
+An identity for a CI job, a server or Terraform. It can do nothing until it is given a way to sign in and access.
+
+Sends a `POST` request to `/v1/service-accounts`
+
+*/
+    pub async fn create_service_account<'a>(
+        &'a self,
+        body: &'a types::ServiceAccountName,
+    ) -> Result<ResponseValue<types::ServiceAccount>, Error<types::Problem>> {
+        let url = format!("{}/v1/service-accounts", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "create_service_account",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            201u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Get a service account
+
+Sends a `GET` request to `/v1/service-accounts/{service_account_id}`
+
+Arguments:
+- `service_account_id`: Service account id
+*/
+    pub async fn get_service_account<'a>(
+        &'a self,
+        service_account_id: &'a str,
+    ) -> Result<ResponseValue<types::ServiceAccount>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/service-accounts/{}", self.baseurl, crate::management::path_segment(& service_account_id
+            .to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "get_service_account",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Delete a service account, with its ways to sign in and its access
+
+Sends a `DELETE` request to `/v1/service-accounts/{service_account_id}`
+
+Arguments:
+- `service_account_id`: Service account id
+*/
+    pub async fn delete_service_account<'a>(
+        &'a self,
+        service_account_id: &'a str,
+    ) -> Result<ResponseValue<()>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/service-accounts/{}", self.baseurl, crate::management::path_segment(& service_account_id
+            .to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .delete(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "delete_service_account",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            204u16 => Ok(ResponseValue::empty(response)),
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Rename a service account
+
+Sends a `PATCH` request to `/v1/service-accounts/{service_account_id}`
+
+Arguments:
+- `service_account_id`: Service account id
+- `body`
+*/
+    pub async fn rename_service_account<'a>(
+        &'a self,
+        service_account_id: &'a str,
+        body: &'a types::ServiceAccountName,
+    ) -> Result<ResponseValue<types::ServiceAccount>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/service-accounts/{}", self.baseurl, crate::management::path_segment(& service_account_id
+            .to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .patch(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "rename_service_account",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Get what a service account may do
+
+Sends a `GET` request to `/v1/service-accounts/{service_account_id}/access`
+
+Arguments:
+- `service_account_id`: Service account id
+*/
+    pub async fn get_service_account_access<'a>(
+        &'a self,
+        service_account_id: &'a str,
+    ) -> Result<ResponseValue<types::ServiceAccountAccess>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/service-accounts/{}/access", self.baseurl, crate::management::path_segment(&
+            service_account_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "get_service_account_access",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Set what a service account may do
+
+Replaces the account's access in this API. All its API keys have it from their next request. It never lets the account read a secret's value (grants do), manage users or approve anything; it gives access only with `manage_agents`. Made in the console only, and needs a code entered in the last 10 minutes (`403` step-up-required).
+
+Sends a `PUT` request to `/v1/service-accounts/{service_account_id}/access`
+
+Arguments:
+- `service_account_id`: Service account id
+- `body`
+*/
+    pub async fn set_service_account_access<'a>(
+        &'a self,
+        service_account_id: &'a str,
+        body: &'a types::ServiceAccountAccess,
+    ) -> Result<ResponseValue<types::ServiceAccountAccess>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/service-accounts/{}/access", self.baseurl, crate::management::path_segment(&
+            service_account_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .put(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "set_service_account_access",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**List a service account's API keys
+
+Oldest first. One that ended stays for 90 days. The keys themselves are never shown again.
+
+Sends a `GET` request to `/v1/service-accounts/{service_account_id}/api-keys`
+
+Arguments:
+- `service_account_id`: Service account id
+- `cursor`: Opaque cursor: the `next` value of the previous page.
+- `limit`: Page size, 1 to 100 (default 50).
+*/
+    pub async fn list_service_account_api_keys<'a>(
+        &'a self,
+        service_account_id: &'a str,
+        cursor: Option<&'a str>,
+        limit: Option<i32>,
+    ) -> Result<ResponseValue<types::PagedApiKey>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/service-accounts/{}/api-keys", self.baseurl, crate::management::path_segment(&
+            service_account_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .query(&QueryParam::new("cursor", &cursor))
+            .query(&QueryParam::new("limit", &limit))
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "list_service_account_api_keys",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Create an API key for a service account
+
+The key calls this API as the service account, with the account's access, and trades itself at `POST /v1/service-account-tokens/api-key` for a token that reads the secrets the account was given. It goes on working when whoever made it leaves the workspace. Made in the console only, and needs a code entered in the last 10 minutes (`403` step-up-required). You are emailed. `409` when the account has 10.
+
+Sends a `POST` request to `/v1/service-accounts/{service_account_id}/api-keys`
+
+Arguments:
+- `service_account_id`: Service account id
+- `body`
+*/
+    pub async fn create_service_account_api_key<'a>(
+        &'a self,
+        service_account_id: &'a str,
+        body: &'a types::NewServiceAccountApiKey,
+    ) -> Result<ResponseValue<types::CreatedApiKey>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/service-accounts/{}/api-keys", self.baseurl, crate::management::path_segment(&
+            service_account_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "create_service_account_api_key",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            201u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**What a service account may read, on the projects the caller manages (expired grants included)
+
+Sends a `GET` request to `/v1/service-accounts/{service_account_id}/grants`
+
+Arguments:
+- `service_account_id`: Service account id
+*/
+    pub async fn list_service_account_grants<'a>(
+        &'a self,
+        service_account_id: &'a str,
+    ) -> Result<ResponseValue<types::ServiceAccountGrants>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/service-accounts/{}/grants", self.baseurl, crate::management::path_segment(&
+            service_account_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "list_service_account_grants",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Let a service account read one secret or a whole environment (workspace owners and admins, project admins)
+
+Takes a user signed in to the console, with a recent second step. Giving the same secret or environment again renews it and replaces what it allows.
+
+Sends a `POST` request to `/v1/service-accounts/{service_account_id}/grants`
+
+Arguments:
+- `service_account_id`: Service account id
+- `body`
+*/
+    pub async fn give_service_account_grant<'a>(
+        &'a self,
+        service_account_id: &'a str,
+        body: &'a types::NewServiceAccountGrant,
+    ) -> Result<ResponseValue<types::ServiceAccountGrant>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/service-accounts/{}/grants", self.baseurl, crate::management::path_segment(&
+            service_account_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "give_service_account_grant",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            201u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Stop a service account reading a secret or an environment (workspace owners and admins, project admins)
+
+Sends a `DELETE` request to `/v1/service-accounts/{service_account_id}/grants/{grant_id}`
+
+Arguments:
+- `service_account_id`: Service account id
+- `grant_id`: Grant id
+*/
+    pub async fn remove_service_account_grant<'a>(
+        &'a self,
+        service_account_id: &'a str,
+        grant_id: &'a str,
+    ) -> Result<ResponseValue<()>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/service-accounts/{}/grants/{}", self.baseurl, crate::management::path_segment(&
+            service_account_id.to_string())?, crate::management::path_segment(& grant_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .delete(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "remove_service_account_grant",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            204u16 => Ok(ResponseValue::empty(response)),
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Pause a service account: it can neither sign in nor use a token it has
+
+Sends a `PUT` request to `/v1/service-accounts/{service_account_id}/pause`
+
+Arguments:
+- `service_account_id`: Service account id
+*/
+    pub async fn pause_service_account<'a>(
+        &'a self,
+        service_account_id: &'a str,
+    ) -> Result<ResponseValue<types::ServiceAccount>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/service-accounts/{}/pause", self.baseurl, crate::management::path_segment(&
+            service_account_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .put(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "pause_service_account",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Let a paused service account work again
+
+Sends a `DELETE` request to `/v1/service-accounts/{service_account_id}/pause`
+
+Arguments:
+- `service_account_id`: Service account id
+*/
+    pub async fn resume_service_account<'a>(
+        &'a self,
+        service_account_id: &'a str,
+    ) -> Result<ResponseValue<types::ServiceAccount>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/service-accounts/{}/pause", self.baseurl, crate::management::path_segment(&
+            service_account_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .delete(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "resume_service_account",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**List who may sign in as a service account
+
+Sends a `GET` request to `/v1/service-accounts/{service_account_id}/trusts`
+
+Arguments:
+- `service_account_id`: Service account id
+*/
+    pub async fn list_service_account_trusts<'a>(
+        &'a self,
+        service_account_id: &'a str,
+    ) -> Result<ResponseValue<types::ServiceAccountTrusts>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/service-accounts/{}/trusts", self.baseurl, crate::management::path_segment(&
+            service_account_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "list_service_account_trusts",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Let a CI job, run or workload sign in as a service account
+
+Takes a user signed in to the console, with a recent second step. Every value is exact: a pattern is refused. A trust for a CI platform names an environment or one branch, never a repository alone.
+
+Sends a `POST` request to `/v1/service-accounts/{service_account_id}/trusts`
+
+Arguments:
+- `service_account_id`: Service account id
+- `body`
+*/
+    pub async fn create_service_account_trust<'a>(
+        &'a self,
+        service_account_id: &'a str,
+        body: &'a types::Trusted,
+    ) -> Result<ResponseValue<types::ServiceAccountTrust>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/service-accounts/{}/trusts", self.baseurl, crate::management::path_segment(&
+            service_account_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "create_service_account_trust",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            201u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Stop a CI job, run or workload signing in as a service account
+
+Sends a `DELETE` request to `/v1/service-accounts/{service_account_id}/trusts/{trust_id}`
+
+Arguments:
+- `service_account_id`: Service account id
+- `trust_id`: Trust id
+*/
+    pub async fn delete_service_account_trust<'a>(
+        &'a self,
+        service_account_id: &'a str,
+        trust_id: &'a str,
+    ) -> Result<ResponseValue<()>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/service-accounts/{}/trusts/{}", self.baseurl, crate::management::path_segment(&
+            service_account_id.to_string())?, crate::management::path_segment(& trust_id.to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .delete(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "delete_service_account_trust",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            204u16 => Ok(ResponseValue::empty(response)),
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     /**Become the owner of a new self-hosted install
 
 Sends a `POST` request to `/v1/setup`
@@ -18573,6 +27262,51 @@ Sends a `POST` request to `/v1/shares`
         let response = result?;
         match response.status().as_u16() {
             201u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Whether a share link still opens, without counting a view (no sign-in)
+
+Sends a `POST` request to `/v1/shares/check`
+
+*/
+    pub async fn check_share<'a>(
+        &'a self,
+        body: &'a types::OpenShare,
+    ) -> Result<ResponseValue<()>, Error<types::Problem>> {
+        let url = format!("{}/v1/shares/check", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "check_share",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            204u16 => Ok(ResponseValue::empty(response)),
             400u16..=499u16 => {
                 Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
             }
@@ -19165,9 +27899,270 @@ Sends a `POST` request to `/v1/workload-tokens`
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    /**Ask to export the value of every secret
+
+For owners and admins, on every plan and during any hold. Gives nothing until the same user approves it in the console, within 10 minutes. A newer ask replaces the user's older one that still waits.
+
+Sends a `POST` request to `/v1/workspace-exports`
+
+*/
+    pub async fn start_workspace_export<'a>(
+        &'a self,
+        body: &'a types::NewWorkspaceExport,
+    ) -> Result<ResponseValue<types::WorkspaceExport>, Error<types::Problem>> {
+        let url = format!("{}/v1/workspace-exports", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "start_workspace_export",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            201u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Where an export of the workspace stands
+
+Only for the user who asked for it.
+
+Sends a `GET` request to `/v1/workspace-exports/{export_id}`
+
+Arguments:
+- `export_id`: Export id
+*/
+    pub async fn get_workspace_export<'a>(
+        &'a self,
+        export_id: &'a str,
+    ) -> Result<ResponseValue<types::WorkspaceExport>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/workspace-exports/{}", self.baseurl, crate::management::path_segment(& export_id
+            .to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "get_workspace_export",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Approve your export of the workspace
+
+In the console only, by the user who asked, with a code entered in the last 10 minutes (`403` step-up-required). The command that asked can then read the values for 15 minutes. `409` when it no longer waits.
+
+Sends a `POST` request to `/v1/workspace-exports/{export_id}/approve`
+
+Arguments:
+- `export_id`: Export id
+*/
+    pub async fn approve_workspace_export<'a>(
+        &'a self,
+        export_id: &'a str,
+    ) -> Result<ResponseValue<types::WorkspaceExport>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/workspace-exports/{}/approve", self.baseurl, crate::management::path_segment(& export_id
+            .to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "approve_workspace_export",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Deny your export of the workspace
+
+It can never be approved or read after this. `409` when it no longer waits.
+
+Sends a `POST` request to `/v1/workspace-exports/{export_id}/deny`
+
+Arguments:
+- `export_id`: Export id
+*/
+    pub async fn deny_workspace_export<'a>(
+        &'a self,
+        export_id: &'a str,
+    ) -> Result<ResponseValue<types::WorkspaceExport>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/workspace-exports/{}/deny", self.baseurl, crate::management::path_segment(& export_id
+            .to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "deny_workspace_export",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**The values of an approved export, sealed to its key
+
+A page of at most 100 secrets, only for the user who asked and only once they approved it. Each value is as it is stored, with its data key sealed to the export's public key, so only the command that asked can open it. Every secret of the page is in the audit log before the answer leaves. `409` when it is not approved or its time is over.
+
+Sends a `POST` request to `/v1/workspace-exports/{export_id}/read`
+
+Arguments:
+- `export_id`: Export id
+- `body`
+*/
+    pub async fn read_workspace_export<'a>(
+        &'a self,
+        export_id: &'a str,
+        body: &'a types::ReadWorkspaceExport,
+    ) -> Result<ResponseValue<types::WorkspaceExportPage>, Error<types::Problem>> {
+        let url = format!(
+            "{}/v1/workspace-exports/{}/read", self.baseurl, crate::management::path_segment(& export_id
+            .to_string())?,
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "read_workspace_export",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16..=499u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            500u16..=599u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
 }
 
 // Paging: every `Paged_*` schema is `{items, next}`.
+impl crate::management::Page for types::PagedAccessRequest {
+    type Item = types::PagedAccessRequestItemsItem;
+
+    fn into_parts(self) -> (::std::vec::Vec<Self::Item>, ::std::option::Option<::std::string::String>) {
+        (self.items, self.next)
+    }
+}
 impl crate::management::Page for types::PagedAgent {
     type Item = types::PagedAgentItemsItem;
 
@@ -19184,6 +28179,13 @@ impl crate::management::Page for types::PagedAgentApproval {
 }
 impl crate::management::Page for types::PagedAgentGrant {
     type Item = types::PagedAgentGrantItemsItem;
+
+    fn into_parts(self) -> (::std::vec::Vec<Self::Item>, ::std::option::Option<::std::string::String>) {
+        (self.items, self.next)
+    }
+}
+impl crate::management::Page for types::PagedApiKey {
+    type Item = types::PagedApiKeyItemsItem;
 
     fn into_parts(self) -> (::std::vec::Vec<Self::Item>, ::std::option::Option<::std::string::String>) {
         (self.items, self.next)
@@ -19231,8 +28233,22 @@ impl crate::management::Page for types::PagedProject {
         (self.items, self.next)
     }
 }
+impl crate::management::Page for types::PagedScanFinding {
+    type Item = types::PagedScanFindingItemsItem;
+
+    fn into_parts(self) -> (::std::vec::Vec<Self::Item>, ::std::option::Option<::std::string::String>) {
+        (self.items, self.next)
+    }
+}
 impl crate::management::Page for types::PagedSecret {
     type Item = types::PagedSecretItemsItem;
+
+    fn into_parts(self) -> (::std::vec::Vec<Self::Item>, ::std::option::Option<::std::string::String>) {
+        (self.items, self.next)
+    }
+}
+impl crate::management::Page for types::PagedServiceAccount {
+    type Item = types::PagedServiceAccountItemsItem;
 
     fn into_parts(self) -> (::std::vec::Vec<Self::Item>, ::std::option::Option<::std::string::String>) {
         (self.items, self.next)

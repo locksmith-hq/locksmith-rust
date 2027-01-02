@@ -31,6 +31,8 @@ pub enum Error {
         reason: Option<String>,
         /// Why, in a sentence, when the gateway explains the refusal.
         detail: Option<String>,
+        /// For `approval_required`: the approval a person must give first.
+        approval: Option<Box<RequiredApproval>>,
     },
     /// A non-2xx answer without a body the SDK recognises.
     UnexpectedStatus {
@@ -45,6 +47,16 @@ pub enum Error {
     InvalidRequest(String),
     /// A token callback failed, or gave an empty token.
     TokenSource(String),
+}
+
+/// The approval a call waits for, in [`Error::Gateway`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct RequiredApproval {
+    /// Ask about it with [`AgentClient::approval_status`](crate::agent::AgentClient::approval_status).
+    pub id: String,
+    /// The page where a person gives it.
+    pub url: Option<String>,
 }
 
 impl Error {
@@ -87,6 +99,23 @@ impl Error {
     pub fn reason(&self) -> Option<&str> {
         match self {
             Error::Gateway { reason, .. } => reason.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// For a gateway `approval_required`: the approval a person must give first. Ask about it with
+    /// [`AgentClient::approval_status`](crate::agent::AgentClient::approval_status).
+    pub fn approval_id(&self) -> Option<&str> {
+        match self {
+            Error::Gateway { approval, .. } => approval.as_ref().map(|a| a.id.as_str()),
+            _ => None,
+        }
+    }
+
+    /// For a gateway `approval_required`: the page where a person gives the approval.
+    pub fn approval_url(&self) -> Option<&str> {
+        match self {
+            Error::Gateway { approval, .. } => approval.as_ref()?.url.as_deref(),
             _ => None,
         }
     }
@@ -140,6 +169,8 @@ impl Error {
             request_id: String,
             reason: Option<String>,
             message: Option<String>,
+            approval_id: Option<String>,
+            approval_url: Option<String>,
         }
         if let Ok(p) = serde_json::from_slice::<Problem>(body) {
             return Error::Problem {
@@ -156,6 +187,12 @@ impl Error {
                 request_id: g.request_id,
                 reason: g.reason,
                 detail: g.message,
+                approval: g.approval_id.map(|id| {
+                    Box::new(RequiredApproval {
+                        id,
+                        url: g.approval_url,
+                    })
+                }),
             };
         }
         Error::UnexpectedStatus { status }
@@ -183,6 +220,7 @@ impl fmt::Display for Error {
                 request_id,
                 reason,
                 detail,
+                ..
             } => {
                 write!(f, "gateway refused ({status} {slug}")?;
                 if let Some(r) = reason {

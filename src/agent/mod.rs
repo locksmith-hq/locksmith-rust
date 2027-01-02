@@ -2,7 +2,7 @@
 //!
 //! It exchanges an enrollment secret (or a CI/Kubernetes OIDC token and a workload policy) for a
 //! short-lived agent token, exchanges again before the token expires, and calls the gateway:
-//! grants, relay, AWS credentials, KMS and MCP upstreams.
+//! grants, relay, AWS and Google Cloud credentials, approvals, KMS and MCP upstreams.
 //!
 //! ```no_run
 //! # async fn demo() -> locksmith_sdk::Result<()> {
@@ -35,7 +35,7 @@ use reqwest::header::AUTHORIZATION;
 use secrecy::{ExposeSecret, SecretString};
 use serde::de::DeserializeOwned;
 
-use crate::http::{base_url, bearer, build_http, call};
+use crate::http::{BAD_SEGMENT, DEFAULT_TIMEOUT, base_url, bearer, build_http, call, path_segment};
 use crate::{Error, REDACTED, TokenSource};
 
 mod kms;
@@ -61,7 +61,10 @@ mod generated;
 
 /// Gateway types generated from `spec/gateway.json`.
 pub use generated::types;
-pub use generated::types::{AwsCredentials, AwsCredentialsRequest, Grant, GrantList};
+pub use generated::types::{
+    ApprovalStatusStatus as ApprovalStatus, AwsCredentials, AwsCredentialsRequest, GcpCredentials,
+    GcpCredentialsRequest, Grant, GrantList,
+};
 
 /// Exchange again when the token has less than this left.
 pub const REFRESH_MARGIN: Duration = Duration::from_secs(60);
@@ -72,6 +75,9 @@ pub const ENROLLMENT_SECRET_ENV: &str = "LOCKSMITH_ENROLLMENT_SECRET";
 pub const CONTROL_PLANE_URL_ENV: &str = "LOCKSMITH_CONTROL_PLANE_URL";
 /// The gateway's URL, when the builder is not given one.
 pub const GATEWAY_URL_ENV: &str = "LOCKSMITH_GATEWAY_URL";
+
+/// The longest the gateway holds a question about an approval open.
+const MAX_APPROVAL_WAIT: Duration = Duration::from_secs(50);
 
 /// [`AgentClient::execute`] gives a request this long when it sets no timeout of its own, because
 /// an MCP answer may stream.
@@ -271,11 +277,17 @@ impl AgentClient {
         path: &str,
         body: Option<&impl serde::Serialize>,
     ) -> Result<T, Error> {
+        let url = format!("{}{path}", self.inner.gateway_url);
+        self.send(self.inner.http.request(method, url), body).await
+    }
+
+    /// Sends a request to the gateway with the agent token, and drops a token it refuses.
+    async fn send<T: DeserializeOwned>(
+        &self,
+        request: reqwest::RequestBuilder,
+        body: Option<&impl serde::Serialize>,
+    ) -> Result<T, Error> {
         let token = self.token().await?;
-        let request = self
-            .inner
-            .http
-            .request(method, format!("{}{path}", self.inner.gateway_url));
         let result = call(request, Some(bearer(&token)?), body, &token).await;
         if let Err(e) = &result
             && e.status() == Some(401)
@@ -349,6 +361,42 @@ impl AgentClient {
     ) -> Result<AwsCredentials, Error> {
         self.gateway(reqwest::Method::POST, "/v1/aws/credentials", Some(request))
             .await
+    }
+
+    /// A short-lived Google Cloud access token for a bound service account
+    /// (`POST /v1/gcp/credentials`). Keep it in memory.
+    pub async fn gcp_credentials(
+        &self,
+        request: &GcpCredentialsRequest,
+    ) -> Result<GcpCredentials, Error> {
+        self.gateway(reqwest::Method::POST, "/v1/gcp/credentials", Some(request))
+            .await
+    }
+
+    /// Whether a person approved a call the gateway held (`GET /v1/approvals/{id}`; the id is
+    /// [`Error::approval_id`]). Once it is approved, make the same call again.
+    ///
+    /// The gateway waits up to `wait` (50 seconds at most, whole seconds) for a decision before it
+    /// answers. With a wait, the call may take that long on top of [`DEFAULT_TIMEOUT`].
+    pub async fn approval_status(
+        &self,
+        approval_id: &str,
+        wait: Duration,
+    ) -> Result<ApprovalStatus, Error> {
+        let id =
+            path_segment(approval_id).ok_or_else(|| Error::InvalidRequest(BAD_SEGMENT.into()))?;
+        let mut request = self
+            .inner
+            .http
+            .get(format!("{}/v1/approvals/{id}", self.inner.gateway_url));
+        let wait = wait.min(MAX_APPROVAL_WAIT).as_secs();
+        if wait > 0 {
+            request = request
+                .query(&[("wait", wait)])
+                .timeout(DEFAULT_TIMEOUT + Duration::from_secs(wait));
+        }
+        let answer: types::ApprovalStatus = self.send(request, None::<&()>).await?;
+        Ok(answer.status)
     }
 
     /// The MCP upstreams this agent may reach through the gateway (`GET /v1/mcp/upstreams`).

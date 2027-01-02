@@ -15,6 +15,75 @@ pub mod prelude {
 /// Types used as operation parameters and responses.
 #[allow(clippy::all)]
 pub mod types {
+    ///`ApprovalStatus`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct ApprovalStatus {
+        ///`expired` also when the approval was used
+        pub status: ApprovalStatusStatus,
+    }
+    ///`expired` also when the approval was used
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum ApprovalStatusStatus {
+        #[serde(rename = "waiting")]
+        Waiting,
+        #[serde(rename = "approved")]
+        Approved,
+        #[serde(rename = "denied")]
+        Denied,
+        #[serde(rename = "expired")]
+        Expired,
+    }
+    impl ::std::fmt::Display for ApprovalStatusStatus {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Waiting => f.write_str("waiting"),
+                Self::Approved => f.write_str("approved"),
+                Self::Denied => f.write_str("denied"),
+                Self::Expired => f.write_str("expired"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for ApprovalStatusStatus {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "waiting" => Ok(Self::Waiting),
+                "approved" => Ok(Self::Approved),
+                "denied" => Ok(Self::Denied),
+                "expired" => Ok(Self::Expired),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for ApprovalStatusStatus {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for ApprovalStatusStatus {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
     ///`AwsCredentials`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct AwsCredentials {
@@ -92,22 +161,105 @@ pub mod types {
     ///`Error`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct Error {
+        ///For `approval_required` and `approval_denied`: the approval a person decides
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub approval_id: ::std::option::Option<::std::string::String>,
+        ///For `approval_required`: the console page where a person decides, when the gateway knows it
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub approval_url: ::std::option::Option<::std::string::String>,
         ///A fixed slug, such as `no_grant` or `unauthenticated`
         pub error: ::std::string::String,
+        ///What was refused and what to do next, in words
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub message: ::std::option::Option<::std::string::String>,
         ///For `bad_request`: which check failed, a fixed slug
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub reason: ::std::option::Option<::std::string::String>,
         pub request_id: ::std::string::String,
     }
+    ///`GcpCredentials`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct GcpCredentials {
+        pub access_token: crate::Sensitive,
+        pub expires_at: ::jiff::Timestamp,
+        ///Seconds until expires_at
+        pub expires_in: i64,
+        ///The service account the token acts as
+        pub service_account: ::std::string::String,
+        pub token_type: GcpCredentialsTokenType,
+    }
+    ///`GcpCredentialsRequest`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+    pub struct GcpCredentialsRequest {
+        ///Requested lifetime; default 900, at most 3600; a grant that allows less gets less
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub duration_secs: ::std::option::Option<i64>,
+        ///The binding's cloud role; needed when the agent can use more than one
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub secret_id: ::std::option::Option<::uuid::Uuid>,
+    }
+    ///`GcpCredentialsTokenType`
+    #[derive(
+        ::serde::Deserialize,
+        ::serde::Serialize,
+        Clone,
+        Copy,
+        Debug,
+        Eq,
+        Hash,
+        Ord,
+        PartialEq,
+        PartialOrd
+    )]
+    pub enum GcpCredentialsTokenType {
+        Bearer,
+    }
+    impl ::std::fmt::Display for GcpCredentialsTokenType {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+            match *self {
+                Self::Bearer => f.write_str("Bearer"),
+            }
+        }
+    }
+    impl ::std::str::FromStr for GcpCredentialsTokenType {
+        type Err = self::error::ConversionError;
+        fn from_str(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            match value {
+                "Bearer" => Ok(Self::Bearer),
+                _ => Err("invalid value".into()),
+            }
+        }
+    }
+    impl ::std::convert::TryFrom<&str> for GcpCredentialsTokenType {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: &str,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
+    impl ::std::convert::TryFrom<::std::string::String> for GcpCredentialsTokenType {
+        type Error = self::error::ConversionError;
+        fn try_from(
+            value: ::std::string::String,
+        ) -> ::std::result::Result<Self, self::error::ConversionError> {
+            value.parse()
+        }
+    }
     ///`Grant`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct Grant {
-        ///The origin this gateway sends the secret to; null when this gateway has no binding for it
+        ///The origin this gateway sends the secret to (https://*.amazonaws.com for calls it signs for AWS, https://*.googleapis.com for Google Cloud, ssh://user@host:port for an SSH key, postgresql://user@host:port/database for the login of a database); null when this gateway has no binding for it
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         pub allowed_origin: ::std::option::Option<::std::string::String>,
         ///The secret's newest version, when known
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub current_version: ::std::option::Option<u64>,
+        ///For the login of a database: the name the Postgres listener and the MCP tool query_database know it by
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub database: ::std::option::Option<::std::string::String>,
         ///The name of the secret's environment
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pub environment: ::std::option::Option<::std::string::String>,
@@ -341,6 +493,54 @@ pub mod types {
         ///The upstream status
         pub status: i64,
     }
+    ///`SshServer`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct SshServer {
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub environment: ::std::option::Option<::std::string::String>,
+        pub host: ::std::string::String,
+        ///The server's own public key
+        pub host_key: ::std::string::String,
+        ///The key's name
+        pub name: ::std::string::String,
+        pub port: ::std::num::NonZeroU64,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub project: ::std::option::Option<::std::string::String>,
+        ///The key's public id (`sec_...`)
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        pub public_id: ::std::option::Option<::std::string::String>,
+        ///The public half of the key
+        pub public_key: ::std::string::String,
+        pub secret_id: ::uuid::Uuid,
+        ///The one user the key logs in as
+        pub user: ::std::string::String,
+    }
+    ///`SshServerList`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct SshServerList {
+        pub servers: ::std::vec::Vec<SshServer>,
+    }
+    ///`SshSignRequest`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    #[serde(deny_unknown_fields)]
+    pub struct SshSignRequest {
+        ///The login to sign (RFC 4252, section 7)
+        pub data: ::std::string::String,
+        ///The key of the server that was reached
+        pub host_key: ::std::string::String,
+        ///The server's signature over the session, as OpenSSH's session-bind@openssh.com gives it
+        pub host_signature: ::std::string::String,
+        ///The server's key
+        pub secret_id: ::uuid::Uuid,
+        ///The session of the connection
+        pub session_id: ::std::string::String,
+    }
+    ///`SshSignature`
+    #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+    pub struct SshSignature {
+        ///The signature in SSH's form
+        pub signature: ::std::string::String,
+    }
     ///`UpstreamList`
     #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
     pub struct UpstreamList {
@@ -493,6 +693,66 @@ Sends a `GET` request to `/readyz`
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
+    /**Whether a person has decided a call of the calling agent that waits for approval; can wait for the answer
+
+Sends a `GET` request to `/v1/approvals/{approval_id}`
+
+Arguments:
+- `approval_id`: The `approval_id` of an `approval_required` refusal
+- `wait`: Seconds to wait for a person's answer; more than 50 waits 50
+*/
+    pub async fn approval_status<'a>(
+        &'a self,
+        approval_id: &'a str,
+        wait: Option<u64>,
+    ) -> Result<ResponseValue<types::ApprovalStatus>, Error<types::Error>> {
+        let url = format!(
+            "{}/v1/approvals/{}", self.baseurl, encode_path(& approval_id.to_string()),
+        );
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .query(&QueryParam::new("wait", &wait))
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "approval_status",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            401u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            404u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            502u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            503u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
     /**Short-lived AWS credentials from STS for a bound role, in the AWS CLI credential_process format
 
 Sends a `POST` request to `/v1/aws/credentials`
@@ -522,6 +782,60 @@ Sends a `POST` request to `/v1/aws/credentials`
             .build()?;
         let info = OperationInfo {
             operation_id: "create_aws_credentials",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            401u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            403u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            502u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            503u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**A short-lived Google Cloud access token of a bound service account
+
+Sends a `POST` request to `/v1/gcp/credentials`
+
+*/
+    pub async fn create_gcp_credentials<'a>(
+        &'a self,
+        body: &'a types::GcpCredentialsRequest,
+    ) -> Result<ResponseValue<types::GcpCredentials>, Error<types::Error>> {
+        let url = format!("{}/v1/gcp/credentials", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "create_gcp_credentials",
         };
         self.pre(&mut request, &info).await?;
         let result = self.exec(request, &info).await;
@@ -716,7 +1030,7 @@ Sends a `GET` request to `/v1/mcp/upstreams`
             _ => Err(Error::UnexpectedResponse(response)),
         }
     }
-    /**Send one HTTP request with a granted secret injected by the gateway; the response comes back redacted
+    /**Send one HTTP request with a granted secret injected by the gateway, or signed in by it to AWS or Google Cloud; the response comes back redacted
 
 Sends a `POST` request to `/v1/relay`
 
@@ -774,6 +1088,109 @@ Sends a `POST` request to `/v1/relay`
                 Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
             }
             504u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**The SSH servers the calling agent may log in to
+
+Sends a `GET` request to `/v1/ssh/servers`
+
+*/
+    pub async fn list_ssh_servers<'a>(
+        &'a self,
+    ) -> Result<ResponseValue<types::SshServerList>, Error<types::Error>> {
+        let url = format!("{}/v1/ssh/servers", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .get(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "list_ssh_servers",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            401u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            403u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            502u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            503u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            _ => Err(Error::UnexpectedResponse(response)),
+        }
+    }
+    /**Sign one login to an SSH server with a key the agent never holds
+
+Sends a `POST` request to `/v1/ssh/sign`
+
+*/
+    pub async fn sign_ssh_login<'a>(
+        &'a self,
+        body: &'a types::SshSignRequest,
+    ) -> Result<ResponseValue<types::SshSignature>, Error<types::Error>> {
+        let url = format!("{}/v1/ssh/sign", self.baseurl,);
+        let mut header_map = ::reqwest::header::HeaderMap::with_capacity(1usize);
+        header_map
+            .append(
+                ::reqwest::header::HeaderName::from_static("api-version"),
+                ::reqwest::header::HeaderValue::from_static(Self::api_version()),
+            );
+        #[allow(unused_mut)]
+        let mut request = self
+            .client
+            .post(url)
+            .header(
+                ::reqwest::header::ACCEPT,
+                ::reqwest::header::HeaderValue::from_static("application/json"),
+            )
+            .json(&body)
+            .headers(header_map)
+            .build()?;
+        let info = OperationInfo {
+            operation_id: "sign_ssh_login",
+        };
+        self.pre(&mut request, &info).await?;
+        let result = self.exec(request, &info).await;
+        self.post(&result, &info).await?;
+        let response = result?;
+        match response.status().as_u16() {
+            200u16 => ResponseValue::from_response(response).await,
+            400u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            401u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            403u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            502u16 => {
+                Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
+            }
+            503u16 => {
                 Err(Error::ErrorResponse(ResponseValue::from_response(response).await?))
             }
             _ => Err(Error::UnexpectedResponse(response)),

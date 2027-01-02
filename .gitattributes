@@ -3,3 +3,5 @@
 src/management/generated.rs linguist-generated=true
 src/agent/generated.rs linguist-generated=true
 spec/*.json linguist-generated=true
+Cargo.lock linguist-generated=true
+codegen/Cargo.lock linguist-generated=true

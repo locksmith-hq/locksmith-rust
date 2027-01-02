@@ -84,8 +84,11 @@ jobs:
           workspaces: |
             .
             codegen
-      - name: The shared spec and scenarios are the synced ones
+      - name: The API description is the one of the commit in spec/SOURCE
+        run: python3 spec/sync.py --check
+      - name: The test scenarios match the API description
         run: python3 fixtures/validate.py
+      - run: scripts/check-file-length.sh
       - run: cargo fmt --check
       - run: cargo fmt --check --manifest-path codegen/Cargo.toml
       - run: cargo clippy --locked --all-targets -- -D warnings
@@ -115,7 +118,7 @@ jobs:
           workspaces: |
             .
             codegen
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      - uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
         with:
           tool: cargo-llvm-cov@0.9.4
       - run: ./coverage.sh
